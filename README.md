@@ -1,6 +1,6 @@
-# 🚀 OSS-Guru — AI-Powered Open Source Contribution Assistant
+# 🚀 Project-Atlas — AI-Powered Open Source Contribution Assistant
 
-An intelligent, client-side web application designed to supercharge open-source contributions. By combining the reasoning power of **Google Gemini** and **Groq (LLaMA 3.3 70B)** with live GitHub repository ingestion, OSS-Guru helps developers analyze codebases, discover architectural patterns, hunt bugs, identify good first issues, generate remediation plans, and draft pull requests automatically.
+An intelligent, client-side web application designed to supercharge open-source contributions. By combining the reasoning power of **Google Gemini** and **Groq (LLaMA 3.3 70B)** with live GitHub repository ingestion, Project-Atlas helps developers analyze codebases, discover architectural patterns, hunt bugs, identify good first issues, generate remediation plans, and draft pull requests automatically.
 
 ---
 
@@ -8,7 +8,7 @@ An intelligent, client-side web application designed to supercharge open-source 
 
 Navigating a new open-source repository can be overwhelming. Contributors spend hours reading documentation, mapping out dependencies, and understanding code styles before writing a single line of code. Maintainers struggle to triage issues and write detailed onboarding guides.
 
-**OSS-Guru bridges this gap by providing an instant AI co-maintainer:**
+**Project-Atlas bridges this gap by providing an instant AI co-maintainer:**
 * **⚡ Zero Backend Required:** Entirely client-side! Runs directly in your browser using vanilla HTML, CSS, and JavaScript. Your codebase context and API keys never touch a third-party intermediary server.
 * **🔍 Deep Architectural Insight:** Automatically maps file hierarchies, core modules, and system patterns so you can understand any repo in minutes.
 * **🎯 Targeted Opportunity Matching:** Evaluates open issues and code hotspots to suggest tailored contribution tasks ranging from "Good First Issue" to "Core Architectural Refactoring."
@@ -33,7 +33,7 @@ Navigating a new open-source repository can be overwhelming. Contributors spend 
 
 ## 🏛️ System Architecture
 
-OSS-Guru is built with a lightweight, modular, and responsive frontend architecture that connects directly to the GitHub REST API and advanced LLM inference endpoints.
+Project-Atlas is built with a lightweight, modular, and responsive frontend architecture that connects directly to the GitHub REST API and advanced LLM inference endpoints.
 
 ### 🔄 Architecture & Data Flow
 
@@ -97,14 +97,14 @@ OSS REPO ASSISTANT/
 
 ## 🛠️ Setup Guide & Usage
 
-OSS-Guru offers two convenient ways to configure your API keys: using the interactive GUI modal or via a local `.env` file.
+Project-Atlas offers two convenient ways to configure your API keys: using the interactive GUI modal or via a local `.env` file.
 
 > [!NOTE]
 > All API keys are stored **locally in your browser's localStorage** or read directly from your local file. They are never sent to external servers other than the official AI providers (Google and Groq).
 
 ### Method 1: Interactive GUI Setup (Recommended for Quick Start)
 1. Open `index.html` in your web browser (or serve it using a local development server like `npx serve .` or VS Code Live Server).
-2. Upon launching, the **OSS-Guru Setup Modal** will automatically appear (you can also open it anytime by clicking **API Settings** in the bottom-left sidebar).
+2. Upon launching, the **Project-Atlas Setup Modal** will automatically appear (you can also open it anytime by clicking **API Settings** in the bottom-left sidebar).
 3. Paste your API keys into the modal fields:
    * **Gemini API Key:** Required for deep report synthesis. [Get a free key here](https://aistudio.google.com/apikey).
    * **Groq API Key:** Required for high-speed LLaMA 3.3 code reasoning. [Get a free key here](https://console.groq.com/).
@@ -135,7 +135,7 @@ If you are running the project locally or serving it via a web server, you can c
 
 ## 🤖 How to Change & Customize AI Models
 
-OSS-Guru is designed with model flexibility in mind. The AI models used across different analysis tasks are centrally configured in `js/utils.js`.
+Project-Atlas is designed with model flexibility in mind. The AI models used across different analysis tasks are centrally configured in `js/utils.js`.
 
 ### 1. Changing Default Model Assignments
 To switch AI models for specific tasks (e.g., upgrading to a newer LLaMA model or switching to Gemini 1.5 Pro), open `js/utils.js` and locate the `MODEL_CONFIG` object around line 64:
