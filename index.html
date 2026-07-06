@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OSS-Guru — AI-Powered Open Source Contribution Assistant</title>
+  <title>Project-Atlas — AI-Powered Open Source Contribution Assistant</title>
   <meta name="description" content="Discover contribution opportunities, analyze issues, generate fix plans and PR drafts for any GitHub repository using AI." />
   <meta name="keywords" content="open source, GitHub, contribution, AI, code analysis, PR generator, issue finder" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,7 +19,7 @@
       <div class="modal-header">
         <div class="modal-logo">
           <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="14" fill="#00c896" fill-opacity="0.15"/><path d="M8 14l4 4 8-8" stroke="#00c896" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>OSS-Guru Setup</span>
+          <span>Project-Atlas Setup</span>
         </div>
         <p class="modal-subtitle">Configure your API keys to get started. Keys are stored only in your browser.</p>
       </div>
@@ -67,7 +67,7 @@
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="11" fill="#00c896" fill-opacity="0.2"/><path d="M6 11l3.5 3.5L16 7" stroke="#00c896" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <div class="brand-text">
-          <span class="brand-name">OSS-Guru</span>
+          <span class="brand-name">Project-Atlas</span>
           <span class="brand-tagline">Contribution Assistant</span>
         </div>
       </div>
@@ -76,6 +76,10 @@
         <a href="#dashboard" class="nav-item active" data-page="dashboard" id="nav-dashboard">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
           Dashboard
+        </a>
+        <a href="#myrepos" class="nav-item" data-page="myrepos" id="nav-myrepos">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          Repository Library
         </a>
         <a href="#overview" class="nav-item" data-page="overview" id="nav-overview">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -171,11 +175,13 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <script src="js/utils.js"></script>
+  <script src="js/api-client.js"></script>
   <script src="js/github.js"></script>
   <script src="js/ingestion.js"></script>
   <script src="js/analysis.js"></script>
   <script src="js/charts.js"></script>
   <script src="pages/dashboard.js"></script>
+  <script src="pages/myrepos.js"></script>
   <script src="pages/overview.js"></script>
   <script src="pages/architecture.js"></script>
   <script src="pages/issues.js"></script>

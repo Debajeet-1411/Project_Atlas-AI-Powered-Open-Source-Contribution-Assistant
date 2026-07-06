@@ -17,7 +17,7 @@ function renderIssues() {
 <div class="page-header">
   <div>
     <h1 class="page-title">Open Issues</h1>
-    <p class="page-subtitle">${issues.length} open issues in ${esc(owner)}/${esc(repo)}</p>
+    <p class="page-subtitle">${issues.length} loaded (of ${AppState.repoIssuesTotal && AppState.repoIssuesTotal > issues.length ? `${AppState.repoIssuesTotal} total on GitHub — background streaming active ⚡` : `${issues.length} open in ${esc(owner)}/${esc(repo)}`})</p>
   </div>
   <div class="page-actions">
     <a href="https://github.com/${esc(owner)}/${esc(repo)}/issues" target="_blank" class="btn-secondary">
@@ -30,7 +30,7 @@ function renderIssues() {
   <!-- Quick stats -->
   <div class="stats-grid mb-16" style="grid-template-columns:repeat(4,1fr)">
     ${[
-      { label: 'Total Open', value: issues.length, color: 'var(--text-primary)' },
+      { label: 'Total Open', value: AppState.repoIssuesTotal || issues.length, color: 'var(--text-primary)' },
       { label: 'Good First Issue', value: issues.filter(i=>i.labels?.some(l=>/good.first|beginner|starter|easy/i.test(l.name))).length, color: 'var(--success)' },
       { label: 'Bugs', value: issues.filter(i=>i.labels?.some(l=>/bug/i.test(l.name))).length, color: 'var(--danger)' },
       { label: 'Enhancements', value: issues.filter(i=>i.labels?.some(l=>/enhancement|feature/i.test(l.name))).length, color: 'var(--info)' },
@@ -46,7 +46,7 @@ function renderIssues() {
     <!-- Issue List -->
     <div class="issue-list-panel">
       <div class="issue-list-header">
-        <span style="font-size:12px;font-weight:600;color:var(--text-primary)">${filtered.length} issues</span>
+        <span style="font-size:12px;font-weight:600;color:var(--text-primary)">${filtered.length} shown ${AppState.repoIssuesTotal && AppState.repoIssuesTotal > issues.length ? `(streaming ${issues.length}/${AppState.repoIssuesTotal})` : ''}</span>
         <select class="filter-select" id="label-filter" style="padding:4px 8px;font-size:11px" onchange="applyIssueFilter()">
           <option value="">All Labels</option>
           ${labels.map(l => `<option value="${esc(l)}" ${_issueFilter.label === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}

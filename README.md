@@ -1,6 +1,6 @@
 # 🚀 Project-Atlas — AI-Powered Open Source Contribution Assistant
 
-An intelligent, client-side web application designed to supercharge open-source contributions. By combining the reasoning power of **Google Gemini** and **Groq (LLaMA 3.3 70B)** with live GitHub repository ingestion, Project-Atlas helps developers analyze codebases, discover architectural patterns, hunt bugs, identify good first issues, generate remediation plans, and draft pull requests automatically.
+An intelligent **Hybrid Client + Node.js Execution Engine** web application designed to supercharge open-source contributions. By combining a lightweight Node.js backend (with shallow Git cloning, persistent job queues, and real-time SSE streaming) with the reasoning power of **Google Gemini** and **Groq (LLaMA 3.3 70B)**, Project-Atlas helps developers analyze codebases locally, discover architectural patterns, hunt bugs, identify good first issues, generate remediation plans, and draft pull requests automatically.
 
 ---
 
@@ -8,10 +8,11 @@ An intelligent, client-side web application designed to supercharge open-source 
 
 Navigating a new open-source repository can be overwhelming. Contributors spend hours reading documentation, mapping out dependencies, and understanding code styles before writing a single line of code. Maintainers struggle to triage issues and write detailed onboarding guides.
 
-**Project-Atlas bridges this gap by providing an instant AI co-maintainer:**
-* **⚡ Zero Backend Required:** Entirely client-side! Runs directly in your browser using vanilla HTML, CSS, and JavaScript. Your codebase context and API keys never touch a third-party intermediary server.
-* **🔍 Deep Architectural Insight:** Automatically maps file hierarchies, core modules, and system patterns so you can understand any repo in minutes.
-* **🎯 Targeted Opportunity Matching:** Evaluates open issues and code hotspots to suggest tailored contribution tasks ranging from "Good First Issue" to "Core Architectural Refactoring."
+**Project-Atlas v2.0.0 bridges this gap by providing an instant AI co-maintainer:**
+* **⚡ Hybrid Execution Engine:** Runs a lightweight local Node.js backend that handles shallow Git cloning (`--depth 10 --single-branch`), AST indexing, and AI job orchestration. Your repository clones and API keys remain strictly on your local machine.
+* **📦 Persistent Workspace & Local Caching:** Clones repositories into a dedicated local `workspace/` folder. Re-analyzing a previously visited repo takes just seconds via smart `git fetch` caching.
+* **🔍 Real-Time SSE Terminal & Granular Progress:** Watch an 11-stage AI workflow execute in real-time with color-coded terminal logs, file scan counters, AI generation stats, and dynamic progress bars.
+* **🎯 Targeted Opportunity Matching & Bug Hunting:** Evaluates open issues and performs automated local bug hunting to uncover unlisted code errors, security risks, and architectural bottlenecks.
 * **🛠️ End-to-End Workflow:** From initial repository exploration to generating copy-pasteable Pull Request titles, descriptions, and verification tests.
 * **🤖 AI Coding Assistant Integration:** Exports structured context files (`AGENTS.md`) optimized for modern AI coding agents like Antigravity, Cursor, and Windsurf.
 
@@ -33,36 +34,52 @@ Navigating a new open-source repository can be overwhelming. Contributors spend 
 
 ## 🏛️ System Architecture
 
-Project-Atlas is built with a lightweight, modular, and responsive frontend architecture that connects directly to the GitHub REST API and advanced LLM inference endpoints.
+Project-Atlas v2.0.0 is built with a lightweight **Hybrid Architecture**, combining a responsive vanilla frontend with a robust Node.js execution backend that handles Git operations, AST indexing, persistent job queuing, and SSE streaming.
 
 ### 🔄 Architecture & Data Flow
 
 ```mermaid
 graph TD
-    subgraph Frontend [Client-Side Browser App]
+    subgraph Frontend [Client-Side Browser Dashboard]
         UI[Interactive UI Shell / index.html]
         Router[App Router & Modal Manager / app.js]
-        Store[Local Storage & Cache / utils.js]
+        SSEClient[SSE & REST Client / api-client.js]
     end
 
-    subgraph Ingestion [Repository Ingestion Layer]
-        GitHubClient[GitHub API Integration / github.js]
-        TreeParser[Tree & File Selector / ingestion.js]
+    subgraph Backend [Node.js Execution Engine / port 3000]
+        Server[Express Server & REST Routes / server.js]
+        Queue[Persistent Job Queue / jobQueue.js]
+        Orchestrator[11-Stage Workflow Orchestrator / orchestrator.js]
+        Git[Shallow Git Manager & Workspace Cache / gitManager.js]
     end
 
-    subgraph AIEngine [AI Analysis Engine / analysis.js]
-        Groq[Groq API <br/> LLaMA 3.3 70B Versatile]
-        Gemini[Google Gemini API <br/> Gemini 2.5 Flash]
+    subgraph Agents [Modular AI Agents / backend/agents]
+        Planner[Stage 4: Strategy Planner]
+        BugHunter[Stage 5: Bug Hunter]
+        SecAudit[Stage 6: Security Auditor]
+        Quality[Stage 7: Quality Reviewer]
+        Contrib[Stage 8: Contribution Finder]
+        Synth[Stage 9: Report Synthesizer]
+    end
+
+    subgraph External [External Services & Storage]
+        GitHub[GitHub REST / Git CLI]
+        Groq[Groq LLaMA 3.3 70B API]
+        Gemini[Google Gemini 2.5 Flash API]
+        FS[Local Workspace / workspace/]
     end
 
     UI --> Router
-    Router --> GitHubClient
-    GitHubClient <--> |Fetch Repo, Tree, Issues, Files| GitHubAPI[GitHub REST API]
-    TreeParser --> |Select Key Source Files| AIEngine
-    AIEngine <--> |High-Speed Code Reasoning| Groq
-    AIEngine <--> |Deep Report Synthesis| Gemini
-    AIEngine --> |Structured JSON & Markdown Findings| UI
-    Router <--> |Persist Keys & Cache| Store
+    Router <--> |REST / SSE Real-Time Logs| SSEClient
+    SSEClient <--> Server
+    Server --> Queue
+    Queue --> Orchestrator
+    Orchestrator <--> |Shallow Clone / Sync| Git
+    Git <--> |Clones & Diffs| GitHub
+    Git <--> |Read / Write Local Repos| FS
+    Orchestrator --> |Dispatch Tasks| Agents
+    Agents <--> |Fast Code Reasoning| Groq
+    Agents <--> |Deep Report Synthesis| Gemini
 ```
 
 ### 🗂️ Codebase Component Breakdown
@@ -70,23 +87,36 @@ graph TD
 ```
 OSS REPO ASSISTANT/
 ├── index.html              # Main application shell, sidebar navigation, modal dialogs, and layout
+├── package.json            # Node.js dependencies and server start scripts
+├── backend/                # Node.js Execution Engine & API Server
+│   ├── server.js           # Express server entry point (port 3000) serving static assets and API
+│   ├── routes/api.js       # REST endpoints (/analyze, /jobs, /report) and Server-Sent Events (SSE)
+│   ├── services/           # Core background services
+│   │   ├── gitManager.js   # Shallow Git cloning (--depth 10), AST parsing, and file utilities
+│   │   ├── jobQueue.js     # Persistent job state tracking and event broadcasting
+│   │   ├── orchestrator.js # 11-stage AI workflow execution engine and concurrency limiter
+│   │   └── issueStreamer.js# Background pagination and caching for GitHub issues
+│   └── agents/             # Modular AI worker agents
+│       ├── planner.js      # Strategy formulation and file ranking
+│       ├── bugHunter.js    # Deep code analysis for bugs and edge cases
+│       ├── security.js     # Vulnerability scanning (SQLi, XSS, ReDoS, auth bypass)
+│       ├── quality.js      # Maintainability and code smell audits
+│       └── synthesizer.js  # Lead Gemini report synthesis
 ├── css/                    # Modular styling design system
 │   ├── main.css            # Core CSS variables, layout grid, typography, and dark mode themes
 │   └── components.css      # UI component styling (cards, badges, modals, toast alerts, workflow bar)
-├── js/                     # Core application logic and infrastructure
-│   ├── app.js              # State management, navigation routing, modal handling, and event listeners
-│   ├── analysis.js         # AI Engine: manages prompts, JSON schemas, and API calls to Gemini and Groq
-│   ├── github.js           # GitHub client: fetches repository metadata, trees, file contents, and rate limits
-│   ├── ingestion.js        # File ranking algorithm: identifies key source files for AI context ingestion
-│   ├── charts.js           # Charting utilities for rendering repository statistics and metrics
-│   └── utils.js            # Key management (Store/Keys), .env file parser, markdown formatting, and toasts
+├── js/                     # Client-side application logic
+│   ├── app.js              # State management, navigation routing, and modal handling
+│   ├── api-client.js       # REST fetch wrappers and EventSource SSE stream listener
+│   ├── analysis.js         # Client-side AI fallback helpers and schemas
+│   └── utils.js            # Key storage (localStorage), formatting, and toast notifications
 └── pages/                  # Modular view controllers for each application section
     ├── dashboard.js        # Overview dashboard with repo activity and quick actions
     ├── overview.js         # Repository structure, README viewer, and language distribution
     ├── architecture.js     # AI-generated architectural breakdown and pattern detection
-    ├── issues.js           # Issue triage and analysis
+    ├── issues.js           # Issue triage and background streaming status
     ├── opportunities.js    # Curated contribution opportunities and task recommendations
-    ├── findings.js         # AI code review findings (bugs, security risks, quality improvements)
+    ├── findings.js         # 11-stage workflow progress UI and real-time terminal logger
     ├── fixer.js            # Step-by-step fix planner and code remediation suggestions
     ├── prgenerator.js      # Automated Pull Request draft and changelog creator
     ├── agentfiles.js       # AI agent instruction file exporter (AGENTS.md)
@@ -168,9 +198,9 @@ If you want to tune temperature, sampling behavior, or system prompts, open `js/
 
 We actively welcome contributions! Whether you are looking for a Good First Issue or a major architectural project, here are the key systems and features currently on our development roadmap:
 
-### 1. 🛡️ Serverless Proxy & Backend Layer
-* **Current State:** Direct client-side API requests from browser to GitHub, Groq, and Gemini.
-* **Feature to Work On:** Build an optional lightweight serverless backend (using Cloudflare Workers, Hono, or Node.js/Express) to securely proxy API calls. This will allow team hosts to provide shared API keys without exposing them to end users in browser network tabs.
+### 1. 🛡️ Multi-Node Background Worker Scaling
+* **Current State:** Single Node.js backend instance (`backend/server.js`) managing persistent job queues and SSE streams locally.
+* **Feature to Work On:** Add Redis or RabbitMQ job queue backing to allow horizontal scaling of backend worker agents across multiple server instances for enterprise org-level repository scanning.
 
 ### 2. 🧠 Vector Embeddings & Semantic Code Search
 * **Current State:** Codebase ingestion relies on heuristics (`js/ingestion.js`) to rank and select up to 12 key files (max 6,000 characters each).

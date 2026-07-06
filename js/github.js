@@ -68,9 +68,50 @@ const GitHub = (() => {
 
   async function getIssues(owner, repo, perPage = 100) {
     try {
-      const data = await apiFetch(`/repos/${owner}/${repo}/issues?state=open&per_page=${perPage}&sort=updated`);
-      return data.filter(i => !i.pull_request); // exclude PRs
-    } catch { return []; }
+      // Fetch initial cached issues or start stream from backend
+      const res = await ApiClient.request(`/issues/${owner}/${repo}`);
+      AppState.repoIssuesTotal = res.total || 0;
+      
+      // If not finished streaming from GitHub API, subscribe to background updates
+      if (!res.done) {
+        if (window._issueUnsub) {
+          try { window._issueUnsub(); } catch {}
+        }
+        window._issueUnsub = ApiClient.subscribeToIssues(owner, repo, (pageData) => {
+          const incoming = pageData && (pageData.issues || pageData.newIssues);
+          if (incoming && incoming.length > 0) {
+            const existingIds = new Set((AppState.repoIssues || []).map(i => i.id || i.number));
+            const newIssues = incoming.filter(i => !existingIds.has(i.id || i.number));
+            AppState.repoIssues = [...(AppState.repoIssues || []), ...newIssues];
+            AppState.repoIssuesTotal = pageData.totalExpected || pageData.total || AppState.repoIssuesTotal || AppState.repoIssues.length;
+
+            // Update badge
+            const issuesBadge = document.getElementById('issues-count');
+            if (issuesBadge) {
+              issuesBadge.textContent = `${AppState.repoIssues.length}${pageData.done ? '' : '+'}`;
+              issuesBadge.style.display = '';
+            }
+
+            // Refresh open issues page if currently active
+            if (window.location.hash === '#issues' && typeof renderPage === 'function') {
+              const scrollEl = document.getElementById('issue-list-scroll');
+              const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
+              renderPage('issues');
+              const newScrollEl = document.getElementById('issue-list-scroll');
+              if (newScrollEl) newScrollEl.scrollTop = scrollTop;
+            }
+          }
+        });
+      }
+
+      return (res.issues || []).filter(i => !i.pull_request);
+    } catch (err) {
+      console.warn('[GitHub] Backend issues fetch failed, falling back to direct API:', err);
+      try {
+        const data = await apiFetch(`/repos/${owner}/${repo}/issues?state=open&per_page=${perPage}&sort=updated`);
+        return data.filter(i => !i.pull_request);
+      } catch { return []; }
+    }
   }
 
   async function getLanguages(owner, repo) {

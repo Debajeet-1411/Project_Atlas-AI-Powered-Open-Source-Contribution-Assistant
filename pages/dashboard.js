@@ -32,7 +32,7 @@ function renderDashboard() {
 <!-- Workflow overview -->
 <div style="padding:0 28px 0">
   <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px 20px;margin-bottom:20px">
-    <p style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;font-weight:600">How OSS-Guru Works</p>
+    <p style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;font-weight:600">How Project-Atlas Works</p>
     <div style="display:flex;gap:0;align-items:center;flex-wrap:wrap;gap:4px">
       ${['1. Enter GitHub URL','2. Explore Codebase','3. Find Issues','4. Plan & Implement','5. Draft PR'].map((s, i) => `
         <div style="display:flex;align-items:center;gap:4px">

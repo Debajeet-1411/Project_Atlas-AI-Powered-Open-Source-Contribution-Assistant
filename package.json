@@ -1,0 +1,26 @@
+{
+  "name": "project-atlas",
+  "version": "2.0.0",
+  "description": "AI-Powered Open Source Contribution Assistant with Node.js Execution Engine",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js"
+  },
+  "keywords": [
+    "open-source",
+    "github",
+    "ai",
+    "coding-assistant",
+    "groq",
+    "gemini"
+  ],
+  "author": "Project-Atlas Team",
+  "license": "BSD-3-Clause",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "simple-git": "^3.25.0"
+  }
+}

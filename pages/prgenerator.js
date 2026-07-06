@@ -154,7 +154,6 @@ function renderPRDraftView(draft, owner, repo) {
 
 async function generatePRDraft() {
   if (!AppState.currentRepo || !AppState.selectedIssue || !AppState.issuePlan) return;
-  if (!Keys.hasGemini()) { showSettingsModal(); return; }
 
   const emptyEl = document.getElementById('pr-empty');
   const loadingEl = document.getElementById('pr-loading');
@@ -166,13 +165,18 @@ async function generatePRDraft() {
     const issue = AppState.selectedIssue;
     const plan = AppState.issuePlan;
 
-    const draft = await Analysis.generatePRDraft(issue, plan, owner, repo);
-    AppState.prDraft = draft;
+    Toast.show('Drafting pull request via backend...', 'info');
+    const draft = await ApiClient.generatePR(owner, repo, plan, issue);
+    AppState.prDraft = {
+      title: draft.prTitle || draft.title || `fix: address issue #${issue.number}`,
+      body: draft.prDescription || draft.body || draft.markdown || 'See fix plan details.',
+      branchName: `fix/issue-${issue.number || '1'}`
+    };
 
     Toast.show('PR Draft generated!', 'success');
     renderPage('prgenerator');
   } catch (err) {
-    Toast.show(err.message, 'error');
+    Toast.show(`Backend PR generator failed: ${err.message}`, 'error');
     if (loadingEl) loadingEl.style.display = 'none';
     const emptyEl2 = document.getElementById('pr-empty');
     if (emptyEl2) emptyEl2.style.display = '';

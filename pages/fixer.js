@@ -179,7 +179,6 @@ function renderFixPlan(plan) {
 
 async function generatePlan() {
   if (!AppState.currentRepo || !AppState.selectedIssue) return;
-  if (!Keys.hasGemini()) { showSettingsModal(); return; }
 
   const emptyEl = document.getElementById('fixer-empty');
   const loadingEl = document.getElementById('fixer-loading');
@@ -190,18 +189,15 @@ async function generatePlan() {
     const { owner, repo } = AppState.currentRepo;
     const issue = AppState.selectedIssue;
 
-    // Fetch relevant files
-    const relevantPaths = issue._aiAnalysis?.filesToModify?.map(f => f.path || f) || [];
-    const keyFiles = await GitHub.fetchKeyFiles(owner, repo, AppState.repoTree || [], 8);
-
-    const plan = await Analysis.generateFixPlan(issue, owner, repo, keyFiles);
+    Toast.show('Generating production remediation plan via backend...', 'info');
+    const plan = await ApiClient.generateFixPlan(owner, repo, issue);
     AppState.issuePlan = plan;
 
     setWorkflowStep(4);
     Toast.show('Fix plan generated!', 'success');
     renderPage('fixer');
   } catch (err) {
-    Toast.show(err.message, 'error');
+    Toast.show(`Backend fix planner failed: ${err.message}`, 'error');
     if (loadingEl) loadingEl.style.display = 'none';
     const emptyEl2 = document.getElementById('fixer-empty');
     if (emptyEl2) emptyEl2.style.display = '';
