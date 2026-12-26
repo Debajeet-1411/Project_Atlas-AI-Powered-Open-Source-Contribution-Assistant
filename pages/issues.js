@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Open Issues Page
+   Project-Atlas — Open Issues Page
    ============================================================ */
 
 let _issueFilter = { search: '', label: '', difficulty: '' };
@@ -114,7 +114,7 @@ function renderIssueDetail(issue) {
     <div>
       <h2 style="font-size:15px;font-weight:700;color:var(--text-primary);line-height:1.4">${esc(issue.title)}</h2>
       <div style="display:flex;gap:10px;margin-top:5px;align-items:center">
-        <span style="font-size:11px;color:var(--text-muted)">#{issue.number}</span>
+        <span style="font-size:11px;color:var(--text-muted)">#${issue.number}</span>
         <span style="font-size:11px;color:var(--text-muted)">${Format.date(issue.created_at)}</span>
         ${issue.user ? `<span style="font-size:11px;color:var(--text-muted)">by ${esc(issue.user.login)}</span>` : ''}
       </div>
@@ -270,10 +270,19 @@ function applyIssueFilter() {
   }
 }
 
+// A plan and PR draft belong to one issue, so drop them when it changes
+function setSelectedIssue(issue) {
+  if (AppState.selectedIssue?.number !== issue?.number || !issue?.number) {
+    AppState.issuePlan = null;
+    AppState.prDraft = null;
+  }
+  AppState.selectedIssue = issue;
+}
+
 function selectIssue(number) {
   const issue = (AppState.repoIssues || []).find(i => i.number === number);
   if (!issue) return;
-  AppState.selectedIssue = issue;
+  setSelectedIssue(issue);
 
   // Update list highlight
   document.querySelectorAll('.issue-card').forEach(c => c.classList.remove('selected'));
@@ -298,7 +307,7 @@ function switchIssueTab(tab, btn) {
 
 async function analyzeSelectedIssue() {
   if (!AppState.selectedIssue) return;
-  if (!Keys.hasGemini()) { showSettingsModal(); return; }
+  if (!Keys.hasAny()) { showSettingsModal(); return; }
 
   const issue = AppState.selectedIssue;
   const loadingEl = document.getElementById('issue-ai-loading');
@@ -310,7 +319,7 @@ async function analyzeSelectedIssue() {
   if (loadingEl) loadingEl.style.display = '';
 
   try {
-    const analysis = await Analysis.analyzeIssue(issue, AppState.currentRepo.owner, AppState.currentRepo.repo);
+    const analysis = await ApiClient.explainIssue(AppState.currentRepo.owner, AppState.currentRepo.repo, issue);
     issue._aiAnalysis = analysis;
     AppState.selectedIssue = issue;
 

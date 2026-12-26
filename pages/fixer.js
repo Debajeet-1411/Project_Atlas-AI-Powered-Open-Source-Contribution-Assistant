@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Fix Planner Page
+   Project-Atlas — Fix Planner Page
    ============================================================ */
 
 function renderFixer() {
@@ -27,7 +27,7 @@ function renderFixer() {
 <div class="page-header">
   <div>
     <h1 class="page-title">Fix Planner</h1>
-    <p class="page-subtitle">Issue #${issue.number}: ${esc(Format.truncate(issue.title, 60))}</p>
+    <p class="page-subtitle">${issue.number ? `Issue #${issue.number}: ` : 'Finding: '}${esc(Format.truncate(issue.title, 60))}</p>
   </div>
   <div class="page-actions">
     <button class="btn-secondary" onclick="renderPage('issues')">← Back to Issues</button>
@@ -42,13 +42,13 @@ function renderFixer() {
     <div style="display:flex;align-items:flex-start;gap:10px">
       <svg style="color:var(--success);flex-shrink:0;margin-top:2px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
       <div>
-        <div style="font-size:14px;font-weight:600;color:var(--text-primary)">Issue #${issue.number}: ${esc(issue.title)}</div>
+        <div style="font-size:14px;font-weight:600;color:var(--text-primary)">${issue.number ? `Issue #${issue.number}: ` : 'Finding: '}${esc(issue.title)}</div>
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
           ${(issue.labels||[]).map(l => `<span class="issue-label ${Format.labelClass(l.name)}">${esc(l.name)}</span>`).join('')}
           ${issue._aiAnalysis?.difficulty ? `<span class="badge-${issue._aiAnalysis.difficulty==='Easy'?'easy':issue._aiAnalysis.difficulty==='Hard'?'hard':'medium-d'}">${issue._aiAnalysis.difficulty}</span>` : ''}
         </div>
       </div>
-      <a href="${esc(issue.html_url)}" target="_blank" class="btn-ghost" style="margin-left:auto;flex-shrink:0;font-size:11px">GitHub ↗</a>
+      ${issue.html_url ? `<a href="${esc(issue.html_url)}" target="_blank" class="btn-ghost" style="margin-left:auto;flex-shrink:0;font-size:11px">GitHub ↗</a>` : ''}
     </div>
   </div>
 
@@ -179,6 +179,7 @@ function renderFixPlan(plan) {
 
 async function generatePlan() {
   if (!AppState.currentRepo || !AppState.selectedIssue) return;
+  if (!Keys.hasAny()) { showSettingsModal(); return; }
 
   const emptyEl = document.getElementById('fixer-empty');
   const loadingEl = document.getElementById('fixer-loading');
@@ -189,9 +190,10 @@ async function generatePlan() {
     const { owner, repo } = AppState.currentRepo;
     const issue = AppState.selectedIssue;
 
-    Toast.show('Generating production remediation plan via backend...', 'info');
+    Toast.show('Reading the related files and writing a plan...', 'info');
     const plan = await ApiClient.generateFixPlan(owner, repo, issue);
     AppState.issuePlan = plan;
+    AppState.prDraft = null;
 
     setWorkflowStep(4);
     Toast.show('Fix plan generated!', 'success');

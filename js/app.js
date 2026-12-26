@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Main Application & Router
+   Project-Atlas — Main Application & Router
    ============================================================ */
 
 // ── Routing & Navigation ─────────────────────────────────────
@@ -10,6 +10,7 @@ function renderPage(routeName) {
   // Map routeName to page render functions
   const routes = {
     dashboard: { render: renderDashboard, step: 1 },
+    myrepos: { render: renderLibrary, step: 1 },
     overview: { render: renderOverview, step: 2 },
     architecture: { render: renderArchitecture, step: 2 },
     issues: { render: renderIssues, step: 3 },
@@ -39,6 +40,12 @@ function renderPage(routeName) {
 
   // Emit event so page elements (like canvas) can initialize
   EventBus.emit('page:rendered', routeName);
+}
+
+// Setting the hash to its current value fires no event, so render directly then
+function goTo(page) {
+  if (window.location.hash === `#${page}`) renderPage(page);
+  else window.location.hash = `#${page}`;
 }
 
 function handleRoute() {
@@ -71,11 +78,8 @@ function hideSettingsModal() {
 }
 
 // ── Repository Analysis Lifecycle ────────────────────────────
-async function startAnalysis(owner, repo) {
-  if (!Keys.hasGemini() || !Keys.hasGroq()) {
-    showSettingsModal();
-    return;
-  }
+async function startAnalysis(owner, repo, nextPage = 'overview') {
+  if (window._jobUnsub) { window._jobUnsub(); window._jobUnsub = null; }
 
   // Set active repo immediately for loading state context
   AppState.currentRepo = { owner, repo };
@@ -138,9 +142,15 @@ async function startAnalysis(owner, repo) {
     AppState.selectedIssue = null;
     AppState.issuePlan = null;
     AppState.prDraft = null;
+    AppState.virtualFS = {};
+    AppState.codeOpportunities = [];
+    AppState.mermaidDiagram = null;
 
     // Run context building
     await GitHub.buildRepoContext(owner, repo);
+
+    // Bring back the last saved report, if there is one
+    await loadSavedResults(owner, repo).catch(() => {});
 
     // Update list of recent repos
     RecentRepos.add(owner, repo, {
@@ -160,14 +170,14 @@ async function startAnalysis(owner, repo) {
     EventBus.off('analysis:step', stepListener);
 
     // Navigate to Overview
-    window.location.hash = '#overview';
+    goTo(nextPage);
   } catch (err) {
     EventBus.off('analysis:step', stepListener);
     Toast.show(err.message, 'error');
     
     // Clear failed state
     AppState.currentRepo = null;
-    window.location.hash = '#dashboard';
+    goTo('dashboard');
   }
 }
 
@@ -175,8 +185,7 @@ async function startAnalysis(owner, repo) {
 window.addEventListener('hashchange', handleRoute);
 
 window.addEventListener('DOMContentLoaded', async () => {
-  // Load environment variables if served (.env)
-  await Keys.loadEnv();
+  await Keys.loadServerStatus();
 
   // Bind form input values
   const geminiInput = document.getElementById('gemini-key');
@@ -193,12 +202,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       const geminiVal = geminiInput?.value?.trim();
       const groqVal = groqInput?.value?.trim();
       const githubVal = githubInput?.value?.trim();
-      if (!geminiVal) {
-        Toast.show('Gemini API key is required.', 'warning');
-        return;
-      }
-      if (!groqVal) {
-        Toast.show('Groq API key is required.', 'warning');
+      if (!geminiVal && !groqVal && !Keys._server.gemini && !Keys._server.groq) {
+        Toast.show('Add a Groq or a Gemini key. One is enough.', 'warning');
         return;
       }
       Keys.setGemini(geminiVal);
@@ -221,14 +226,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   const modal = document.getElementById('settings-modal');
   if (modal) {
     modal.addEventListener('click', (e) => {
-      if (e.target === modal && Keys.hasGemini() && Keys.hasGroq()) {
+      if (e.target === modal && Keys.hasAny()) {
         hideSettingsModal();
       }
     });
   }
 
   // Initial prompt check
-  if (!Keys.hasGemini() || !Keys.hasGroq()) {
+  if (!Keys.hasAny()) {
     showSettingsModal();
   }
 
@@ -238,6 +243,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 // Expose globals for onclick handlers
 window.startAnalysis = startAnalysis;
+window.goTo = goTo;
 window.showSettingsModal = showSettingsModal;
 window.hideSettingsModal = hideSettingsModal;
 window.renderPage = renderPage;

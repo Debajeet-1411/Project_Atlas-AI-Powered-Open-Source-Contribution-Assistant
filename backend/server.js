@@ -1,42 +1,41 @@
 /* ============================================================
-   OSS-Guru Backend — Main Server Entry Point
+   Project-Atlas — Server
    ============================================================ */
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
-const apiRoutes = require('./routes/api');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const ROOT = path.resolve(__dirname, '..');
 
-// Enable CORS & JSON parsing
-app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', require('./routes/api'));
+app.use('/api', (req, res) => res.status(404).json({ success: false, error: 'API endpoint not found' }));
 
-// Mount API routes
-app.use('/api', apiRoutes);
+// Only the frontend is public. Serving the whole project folder would also
+// expose the backend source and the workspace.
+for (const dir of ['css', 'js', 'pages']) {
+  app.use(`/${dir}`, express.static(path.join(ROOT, dir)), (req, res) => res.status(404).end());
+}
+app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
+app.use((req, res) => res.status(404).send('Not found'));
 
-// Serve static frontend files from project root
-const frontendRoot = path.resolve(__dirname, '..');
-app.use(express.static(frontendRoot));
-
-// Fallback route for SPA dashboard
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ error: 'API endpoint not found' });
-  }
-  res.sendFile(path.join(frontendRoot, 'index.html'));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ success: false, error: err.status === 400 ? 'Invalid request' : err.message });
 });
 
-// Start listening
-app.listen(PORT, () => {
-  console.log(`\n==================================================`);
-  console.log(`🚀 OSS-Guru Hybrid Backend Running on Port ${PORT}`);
-  console.log(`📁 Workspace Directory: ${path.join(frontendRoot, 'workspace')}`);
-  console.log(`🌐 Dashboard URL: http://localhost:${PORT}`);
-  console.log(`==================================================\n`);
-});
+if (require.main === module) {
+  // On your own computer the server only accepts connections from itself.
+  const host = process.env.HOST || (process.env.PUBLIC_MODE === 'true' ? '0.0.0.0' : '127.0.0.1');
+  const server = app.listen(PORT, host, () => console.log(`Project-Atlas is running at http://localhost:${PORT}`));
+  server.on('error', err => {
+    console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Set a different PORT in .env.` : err.message);
+    process.exit(1);
+  });
+}
 
 module.exports = app;

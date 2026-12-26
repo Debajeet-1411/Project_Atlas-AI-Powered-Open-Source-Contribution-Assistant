@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Full Report Page
+   Project-Atlas — Full Report Page
    ============================================================ */
 
 function formatMarkdownToHTML(md) {
@@ -97,7 +97,7 @@ function renderReport() {
     <div class="report-section">
       <div class="report-section-header">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        Lead AI Synthesized Report (Gemini-Consolidated)
+        Analysis Report
       </div>
       <div class="report-section-body" style="padding:20px;background:rgba(0,200,150,.01)">
         <div class="synthesized-report-content" style="color:var(--text-secondary)">

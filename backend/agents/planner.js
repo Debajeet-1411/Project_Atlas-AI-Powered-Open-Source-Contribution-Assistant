@@ -1,72 +1,47 @@
 /* ============================================================
-   OSS-Guru Backend Agent — Stage 4: Planning Agent
+   Project-Atlas — Planning agent
+   Decides which agents look at which files. Every call costs quota, so the
+   number of scans is capped.
    ============================================================ */
 
 const { callModel } = require('../config/models');
-const { saveContextMarkdown } = require('../services/knowledgeGraph');
+const { SCANNERS } = require('./scanners');
 
-/**
- * Planning Agent: runs before specialized scan agents.
- * Decides analysis strategy, which files require deep inspection, and assigns tasks.
- * No report generation — planning only.
- */
-async function run(context) {
-  const { owner, repo, prioritizedFiles = [], isIncremental = false, changedFiles = [], onLog = () => {} } = context;
+const MAX_SCANS = Number(process.env.MAX_SCANS) || 8;
 
-  onLog('Planning Agent formulating analysis strategy and worker tasks...');
-
-  const filesToConsider = isIncremental && changedFiles.length > 0 
-    ? prioritizedFiles.filter(f => changedFiles.includes(f.path))
-    : prioritizedFiles.slice(0, 35); // Take top 35 prioritized files for deep scan
-
-  const systemPrompt = `You are the Lead Architecture & Planning Agent for an open-source codebase audit (${owner}/${repo}).
-Your goal is to inspect the ranked list of repository files and create an execution plan for concurrent worker agents.
-Do NOT generate bug findings or summaries. Your output must be ONLY a JSON object with the following structure:
-{
-  "strategy": "Brief 2-3 sentence summary of the scan strategy",
-  "focusAreas": ["area 1", "area 2"],
-  "workerTasks": [
-    {
-      "taskId": "task_1",
-      "targetFile": "src/auth.js",
-      "agentTypes": ["bugHunter", "securityAuditor"],
-      "instructions": "Inspect authentication tokens and session lifecycle"
-    }
-  ]
-}`;
-
-  const userPrompt = `Repository: ${owner}/${repo}
-Mode: ${isIncremental ? 'Incremental (Only changed files)' : 'Full Scan'}
-Top Prioritized Files:
-${filesToConsider.map((f, i) => `${i + 1}. ${f.path} (size: ${f.size} bytes)`).join('\n')}
-
-Generate the optimal worker tasks for our Bug Hunter, Security Auditor, Code Quality Reviewer, and Contribution Finder agents. Create between 5 and 15 targeted worker tasks based on these files.`;
-
-  try {
-    const plan = await callModel('planning', [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt }
-    ], { temperature: 0.2, jsonMode: true });
-
-    const strategyText = `# Analysis Strategy Plan — ${owner}/${repo}\n\n**Strategy**: ${plan.strategy || 'Standard Multi-Agent Scan'}\n\n**Focus Areas**:\n${(plan.focusAreas || []).map(a => `- ${a}`).join('\n')}\n\n**Worker Tasks Assigned**: ${plan.workerTasks?.length || 0}\n`;
-    saveContextMarkdown(owner, repo, 'execution_plan.md', strategyText);
-
-    onLog(`Planning complete: created ${plan.workerTasks?.length || 0} worker tasks across ${plan.focusAreas?.length || 0} focus areas.`);
-    return plan;
-  } catch (err) {
-    onLog(`Planning Agent error: ${err.message}. Falling back to default file assignment.`);
-    const defaultTasks = filesToConsider.slice(0, 10).map((f, idx) => ({
-      taskId: `task_${idx + 1}`,
-      targetFile: f.path,
-      agentTypes: ['bugHunter', 'securityAuditor', 'qualityReviewer'],
-      instructions: `Deep scan of ${f.path}`
-    }));
-    return {
-      strategy: 'Fallback heuristic execution plan',
-      focusAreas: ['Core source code', 'Error handling', 'Security'],
-      workerTasks: defaultTasks
-    };
-  }
+/** Used when the AI plan is unavailable: spread the agents over the top files. */
+function defaultPlan(files) {
+  const order = ['bugHunter', 'securityAuditor', 'bugHunter', 'qualityReviewer', 'contributionFinder', 'bugHunter', 'securityAuditor', 'contributionFinder'];
+  const seen = new Set();
+  const tasks = [];
+  order.forEach((agent, i) => {
+    if (!files.length) return;
+    const file = files[i % files.length].path;
+    if (!seen.has(agent + file)) { seen.add(agent + file); tasks.push({ agent, file, instructions: '' }); }
+  });
+  return { strategy: 'Default plan: the most depended-on files, split across the four agents.', tasks: tasks.slice(0, MAX_SCANS) };
 }
 
-module.exports = { run };
+async function plan({ owner, repo, files, onWait }) {
+  const allowed = new Set(files.map(f => f.path));
+  const reply = await callModel('planning', [
+    { role: 'system', content: `You plan a code review. Choose which agent reads which file.
+Agents: bugHunter, securityAuditor, qualityReviewer, contributionFinder.
+Rules: at most ${MAX_SCANS} tasks, one agent and one file per task, only file paths from the list. Use every agent at least once. Use securityAuditor only where outside input is handled.
+Reply with JSON only: {"strategy":"1-2 sentences","tasks":[{"agent":"bugHunter","file":"path","instructions":"what to focus on"}]}` },
+    { role: 'user', content: `Repository: ${owner}/${repo}\nFiles, most important first:\n${files.map(f => `${f.path} (${f.size} bytes, used by ${f.dependents} files)`).join('\n')}` }
+  ], { onWait });
+
+  const seen = new Set();
+  const tasks = (Array.isArray(reply.tasks) ? reply.tasks : []).filter(t => {
+    const key = `${t?.agent}:${t?.file}`;
+    if (!t || !SCANNERS[t.agent] || !allowed.has(t.file) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, MAX_SCANS).map(t => ({ agent: t.agent, file: t.file, instructions: String(t.instructions || '') }));
+
+  if (tasks.length === 0) throw new Error('the AI plan had no usable tasks');
+  return { strategy: String(reply.strategy || ''), tasks };
+}
+
+module.exports = { plan, defaultPlan };

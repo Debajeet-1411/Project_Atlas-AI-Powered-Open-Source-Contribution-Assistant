@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Utility Helpers
+   Project-Atlas — Utility Helpers
    ============================================================ */
 
 // ── Storage ──────────────────────────────────────────────────
@@ -15,78 +15,24 @@ const Store = {
 };
 
 // ── Keys ──────────────────────────────────────────────────────
-let _envGeminiKey = '';
-let _envGroqKey = '';
-let _envGitHubToken = '';
-
+// A key can come from the server's .env or from this browser. The server only
+// says whether it has a key; it never sends the key itself.
 const Keys = {
-  getGemini: () => _envGeminiKey || Store.get('gemini_key', ''),
-  getGroq: () => _envGroqKey || Store.get('groq_key', ''),
-  getGitHub: () => _envGitHubToken || Store.get('github_token', ''),
+  _server: { groq: false, gemini: false, github: false },
+  getGemini: () => Store.get('gemini_key', ''),
+  getGroq: () => Store.get('groq_key', ''),
+  getGitHub: () => Store.get('github_token', ''),
   setGemini: (k) => Store.set('gemini_key', k),
   setGroq: (k) => Store.set('groq_key', k),
   setGitHub: (k) => Store.set('github_token', k),
-  hasGemini: () => !!(_envGeminiKey || Store.get('gemini_key', '')),
-  hasGroq: () => !!(_envGroqKey || Store.get('groq_key', '')),
-
-  async loadEnv() {
+  hasGemini: () => Keys._server.gemini || !!Keys.getGemini(),
+  hasGroq: () => Keys._server.groq || !!Keys.getGroq(),
+  hasAny: () => Keys.hasGemini() || Keys.hasGroq(),
+  async loadServerStatus() {
     try {
-      const res = await fetch('.env');
-      if (!res.ok) return;
-      const text = await res.text();
-      const lines = text.split('\n');
-      for (const line of lines) {
-        const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
-        if (match) {
-          const key = match[1];
-          let val = (match[2] || '').trim();
-          if (val.startsWith('"') && val.endsWith('"')) {
-            val = val.slice(1, -1);
-          } else if (val.startsWith("'") && val.endsWith("'")) {
-            val = val.slice(1, -1);
-          }
-          if (key === 'GEMINI_KEY' || key === 'GEMINI_API_KEY') {
-            _envGeminiKey = val;
-          } else if (key === 'GROQ_KEY' || key === 'GROQ_API_KEY') {
-            _envGroqKey = val;
-          } else if (key === 'GITHUB_TOKEN' || key === 'GITHUB_PAT') {
-            _envGitHubToken = val;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to load .env file:', err);
-    }
-  }
-};
-
-// ── Model Configurations ──────────────────────────────────────
-const MODEL_CONFIG = {
-  bugHunter: "llama-3.3-70b-versatile",
-  securityAuditor: "llama-3.3-70b-versatile",
-  qualityReviewer: "llama-3.3-70b-versatile",
-  contributionFinder: "llama-3.3-70b-versatile",
-  reportSynthesizer: "gemini-2.5-flash",
-  issueExplainer: "llama-3.3-70b-versatile",
-  fileSummarizer: "llama-3.3-70b-versatile"
-};
-
-// ── Summaries Cache Helper ───────────────────────────────────
-const SummariesCache = {
-  get: (repoUrl, commitHash) => {
-    const data = Store.get('summaries_cache');
-    if (data && data.repo_url === repoUrl && data.commit_hash === commitHash) {
-      return data.files || {};
-    }
-    return {};
-  },
-  set: (repoUrl, commitHash, files) => {
-    Store.set('summaries_cache', {
-      repo_url: repoUrl,
-      commit_hash: commitHash,
-      timestamp: Date.now(),
-      files: files
-    });
+      const res = await fetch('/api/config');
+      Keys._server = (await res.json()).keys || Keys._server;
+    } catch (err) { console.warn('Could not reach the Project-Atlas server:', err); }
   }
 };
 
@@ -107,7 +53,6 @@ const AppState = {
   recentRepos: [],        // [{owner, repo, timestamp, stars}]
   analysisProgress: {},   // step → status
   virtualFS: {},          // Virtual filesystem: path -> { content, type, etc }
-  summariesCache: {},     // In-memory version of file summaries cache
 };
 
 // ── Toast notifications ───────────────────────────────────────
@@ -122,7 +67,7 @@ const Toast = {
     };
     const t = document.createElement('div');
     t.className = `toast ${type}`;
-    t.innerHTML = `<span class="toast-icon">${icons[type] || icons.info}</span><span class="toast-msg">${msg}</span>`;
+    t.innerHTML = `<span class="toast-icon">${icons[type] || icons.info}</span><span class="toast-msg">${esc(msg)}</span>`;
     container.appendChild(t);
     setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(20px)'; t.style.transition = '0.25s'; setTimeout(() => t.remove(), 250); }, duration);
   }
@@ -223,7 +168,7 @@ function skeletonCards(n = 3, cls = '') {
 
 // ── Escape HTML ───────────────────────────────────────────────
 function esc(str) {
-  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 // ── Debounce ──────────────────────────────────────────────────

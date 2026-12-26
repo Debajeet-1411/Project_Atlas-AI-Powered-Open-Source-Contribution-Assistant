@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Repository Overview Page
+   Project-Atlas — Repository Overview Page
    ============================================================ */
 
 function renderOverview() {

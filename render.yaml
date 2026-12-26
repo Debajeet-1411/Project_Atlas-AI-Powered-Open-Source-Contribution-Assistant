@@ -1,0 +1,14 @@
+# Render blueprint. No API keys are stored here: visitors use their own.
+services:
+  - type: web
+    name: project-atlas
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: PUBLIC_MODE
+        value: "true"
+      - key: NODE_VERSION
+        value: "22"

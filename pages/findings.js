@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — AI Findings Page
+   Project-Atlas — AI Findings Page
    (Potential bugs, security, performance, code quality)
    ============================================================ */
 
@@ -9,14 +9,15 @@ function renderFindings() {
   const { owner, repo } = AppState.currentRepo;
   const findings = AppState.findings;
 
-  if (!findings) {
+  if (!findings || AppState.runningJob) {
     return renderFindingsEmpty(owner, repo);
   }
 
   const all = findings.findings || [];
   const bugs = all.filter(f => f.category === 'bug');
   const security = all.filter(f => f.category === 'security');
-  const performance = all.filter(f => f.category === 'performance');
+  const contributions = all.filter(f => f.category === 'contribution');
+  const coverage = findings.coverage || {};
   const quality = all.filter(f => f.category === 'code_quality');
 
   return `
@@ -40,7 +41,7 @@ function renderFindings() {
       { label: 'Critical/High', value: all.filter(f=>['Critical','High'].includes(f.severity)).length, color: 'var(--danger)' },
       { label: 'Medium', value: all.filter(f=>f.severity==='Medium').length, color: 'var(--warning)' },
       { label: 'Low/Info', value: all.filter(f=>['Low','Info'].includes(f.severity)).length, color: 'var(--success)' },
-      { label: 'Top Risk', value: findings.summary?.topRisk ? '⚠' : '—', color: 'var(--warning)' },
+      { label: 'Score (scanned files)', value: findings.healthScore ?? '—', color: 'var(--primary)' },
     ].map(s => `
       <div class="stat-card">
         <span class="stat-label">${s.label}</span>
@@ -57,18 +58,25 @@ function renderFindings() {
     </div>
   </div>` : ''}
 
+  <div style="background:var(--bg-card);border:1px solid ${coverage.errors?.length ? 'rgba(240,165,0,.4)' : 'var(--border)'};border-radius:var(--radius-md);padding:12px 18px;margin-bottom:20px;font-size:12px;color:var(--text-secondary);line-height:1.7">
+    <strong style="color:var(--text-primary)">Coverage:</strong> ${coverage.succeeded ?? 0} of ${coverage.planned ?? 0} scans finished, reading ${coverage.filesScanned ?? 0} of ${coverage.sourceFiles ?? 0} source files. ${(findings.rejected || []).length} findings were rejected during checking.
+    ${coverage.errors?.length ? `<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--warning)">${coverage.errors.length} scans failed</summary>${coverage.errors.map(e => `<div>• ${esc(e)}</div>`).join('')}</details>` : ''}
+    ${findings.rejected?.length ? `<details style="margin-top:4px"><summary style="cursor:pointer">See rejected findings</summary>${findings.rejected.map(f => `<div>• <strong>${esc(f.title)}</strong> (${esc(f.file)}): ${esc(f.rejectedBecause)}</div>`).join('')}</details>` : ''}
+  </div>
+
   <!-- Category filter -->
   <div class="tabs mb-20" id="findings-tabs">
     <button class="tab active" onclick="showFindingsCategory('all', this)">All (${all.length})</button>
     <button class="tab" onclick="showFindingsCategory('bug', this)">🐛 Potential Bugs (${bugs.length})</button>
     <button class="tab" onclick="showFindingsCategory('security', this)">🔒 Security (${security.length})</button>
-    <button class="tab" onclick="showFindingsCategory('performance', this)">⚡ Performance (${performance.length})</button>
+    
     <button class="tab" onclick="showFindingsCategory('code_quality', this)">🧹 Code Quality (${quality.length})</button>
+    <button class="tab" onclick="showFindingsCategory('contribution', this)">✨ Starter Tasks (${contributions.length})</button>
   </div>
 
   <!-- Finding Cards -->
   <div id="findings-list" style="display:flex;flex-direction:column;gap:10px">
-    ${all.map(f => renderFindingCard(f)).join('')}
+    ${all.length ? all.map(f => renderFindingCard(f)).join('') : '<div class="empty-state"><p class="empty-state-subtitle">No findings survived checking in the scanned files.</p></div>'}
   </div>
 </div>`;
 }
@@ -104,8 +112,8 @@ function renderFindingsEmpty(owner, repo) {
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)">
               <div class="spinner" style="width:20px;height:20px"></div>
               <div>
-                <h3 style="font-size:15px;font-weight:700;color:var(--text-primary);margin:0">11-Stage Workflow Execution</h3>
-                <p style="font-size:11px;color:var(--text-muted);margin:0">Orchestrating AI agents across your repository</p>
+                <h3 style="font-size:15px;font-weight:700;color:var(--text-primary);margin:0">Analysis in Progress</h3>
+                <p style="font-size:11px;color:var(--text-muted);margin:0">Free AI keys have low limits, so this can take several minutes</p>
               </div>
             </div>
 
@@ -130,7 +138,7 @@ function renderFindingsEmpty(owner, repo) {
                 <div style="display:flex;align-items:center;justify-content:space-between">
                   <div style="display:flex;align-items:center;gap:8px">
                     <div class="analysis-step-icon"><div style="width:14px;height:14px;border:2px solid var(--border);border-radius:50%"></div></div>
-                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">2. Dependencies & AST Parsing</span>
+                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">2. Import Graph</span>
                   </div>
                   <span class="step-status-text" style="font-size:11px;color:var(--text-muted)">Waiting…</span>
                 </div>
@@ -144,7 +152,7 @@ function renderFindingsEmpty(owner, repo) {
                 <div style="display:flex;align-items:center;justify-content:space-between">
                   <div style="display:flex;align-items:center;gap:8px">
                     <div class="analysis-step-icon"><div style="width:14px;height:14px;border:2px solid var(--border);border-radius:50%"></div></div>
-                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">3. Architectural File Prioritizer</span>
+                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">3. File Ranking</span>
                   </div>
                   <span class="step-status-text" style="font-size:11px;color:var(--text-muted)">Waiting…</span>
                 </div>
@@ -172,7 +180,7 @@ function renderFindingsEmpty(owner, repo) {
                 <div style="display:flex;align-items:center;justify-content:space-between">
                   <div style="display:flex;align-items:center;gap:8px">
                     <div class="analysis-step-icon"><div style="width:14px;height:14px;border:2px solid var(--border);border-radius:50%"></div></div>
-                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">5. Bug Hunter Deep Scan (Llama-3.3)</span>
+                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">5. Bug Hunter</span>
                   </div>
                   <span class="step-status-text" style="font-size:11px;color:var(--text-muted)">Waiting…</span>
                 </div>
@@ -228,7 +236,7 @@ function renderFindingsEmpty(owner, repo) {
                 <div style="display:flex;align-items:center;justify-content:space-between">
                   <div style="display:flex;align-items:center;gap:8px">
                     <div class="analysis-step-icon"><div style="width:14px;height:14px;border:2px solid var(--border);border-radius:50%"></div></div>
-                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">9. AST Verification & Synthesis Report</span>
+                    <span style="font-weight:600;font-size:13px;color:var(--text-primary)">9. Checking & Report</span>
                   </div>
                   <span class="step-status-text" style="font-size:11px;color:var(--text-muted)">Waiting…</span>
                 </div>
@@ -248,24 +256,23 @@ function renderFindingsEmpty(owner, repo) {
                 <div style="width:10px;height:10px;border-radius:50%;background:#ef4444"></div>
                 <div style="width:10px;height:10px;border-radius:50%;background:#f59e0b"></div>
                 <div style="width:10px;height:10px;border-radius:50%;background:#10b981"></div>
-                <span style="font-size:12px;font-weight:700;color:#e2e8f0;margin-left:8px;font-family:var(--font-mono)">⚡ LIVE ORCHESTRATOR TERMINAL — REAL-TIME WORKFLOW</span>
+                <span style="font-size:12px;font-weight:700;color:#e2e8f0;margin-left:8px;font-family:var(--font-mono)">LIVE LOG</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <span style="background:rgba(16,185,129,0.15);color:#34d399;font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid rgba(16,185,129,0.3);display:flex;align-items:center;gap:4px">
                   <span style="width:6px;height:6px;border-radius:50%;background:#34d399;display:inline-block"></span> ACTIVE STREAM
                 </span>
+                <button onclick="cancelRunningJob()" style="background:transparent;border:1px solid #7f1d1d;color:#f87171;font-size:10px;padding:3px 8px;border-radius:4px;cursor:pointer">Cancel</button>
                 <button onclick="clearTerminalLogs()" style="background:transparent;border:1px solid #334155;color:#94a3b8;font-size:10px;padding:3px 8px;border-radius:4px;cursor:pointer">Clear</button>
               </div>
             </div>
             
             <div id="live-terminal-logs" style="flex:1;padding:16px;overflow-y:auto;font-family:var(--font-mono);font-size:11px;line-height:1.7;color:#cbd5e1;display:flex;flex-direction:column;gap:8px;background:#0a0e17">
-              <div class="log-entry" style="color:#64748b;border-left:2px solid #334155;padding-left:8px">[System] Initializing 11-stage workflow stream...</div>
+              <div class="log-entry" style="color:#64748b;border-left:2px solid #334155;padding-left:8px">[System] Starting...</div>
             </div>
             
             <div style="padding:10px 16px;background:#0f172a;border-top:1px solid #1e293b;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;font-family:var(--font-mono)">
-              <span id="term-stat-files" data-count="0">📁 Scanned: 0 files</span>
-              <span id="term-stat-ai" data-count="0">🤖 AI Generations: 0</span>
-              <span id="term-stat-writes" data-count="0">💾 Memory Writes: 0</span>
+              <span id="term-progress">0%</span>
             </div>
           </div>
 
@@ -276,64 +283,21 @@ function renderFindingsEmpty(owner, repo) {
 </div>`;
 }
 
-function addTerminalLog(msg, stage) {
+const LOG_STYLE = {
+  git: ['📦', '#38bdf8'], index: ['🗂', '#38bdf8'], plan: ['🧠', '#a78bfa'], bugs: ['🐛', '#e879f9'],
+  security: ['🔒', '#fcd34d'], quality: ['🧹', '#60a5fa'], contributions: ['✨', '#34d399'],
+  verify: ['✔', '#4ade80'], wait: ['⏳', '#94a3b8'], error: ['❌', '#f87171'], done: ['🎉', '#4ade80']
+};
+
+function addTerminalLog({ message, kind, timestamp }) {
   const term = document.getElementById('live-terminal-logs');
   if (!term) return;
-
+  const [icon, color] = LOG_STYLE[kind] || ['▪', '#cbd5e1'];
   const entry = document.createElement('div');
   entry.className = 'log-entry';
-  entry.style.cssText = 'border-left:2px solid #3b82f6;padding-left:8px;word-break:break-all;transition:all 0.2s ease;';
-
-  const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  let color = '#cbd5e1';
-  let border = '#3b82f6';
-  let icon = '▪';
-
-  if (msg.includes('[Git Clone]') || msg.includes('[Git Sync]') || msg.includes('Repository Manager') || msg.includes('clon')) {
-    color = '#38bdf8'; border = '#0284c7'; icon = '📦';
-  } else if (msg.includes('Bug Hunter') || msg.includes('bug')) {
-    color = '#e879f9'; border = '#c084fc'; icon = '🐛';
-  } else if (msg.includes('Security') || msg.includes('vulnerabilit')) {
-    color = '#fcd34d'; border = '#f59e0b'; icon = '🔒';
-  } else if (msg.includes('Quality') || msg.includes('maintainabilit')) {
-    color = '#60a5fa'; border = '#3b82f6'; icon = '🧹';
-  } else if (msg.includes('Contribution') || msg.includes('beginner')) {
-    color = '#34d399'; border = '#10b981'; icon = '✨';
-  } else if (msg.includes('Wrote file:') || msg.includes('Shared Memory') || msg.includes('saved')) {
-    color = '#4ade80'; border = '#22c55e'; icon = '💾';
-    const writesEl = document.getElementById('term-stat-writes');
-    if (writesEl) {
-      const count = (parseInt(writesEl.getAttribute('data-count') || '0', 10) + 1);
-      writesEl.setAttribute('data-count', count);
-      writesEl.textContent = `💾 Memory Writes: ${count}`;
-    }
-  } else if (msg.includes('Planning') || msg.includes('strategy') || msg.includes('Stage 4')) {
-    color = '#a78bfa'; border = '#8b5cf6'; icon = '🧠';
-  } else if (msg.includes('Error') || msg.includes('failed')) {
-    color = '#f87171'; border = '#ef4444'; icon = '❌';
-  }
-
-  if (msg.includes('AI generated') || msg.includes('Generated') || msg.includes('AI') || msg.includes('Groq') || msg.includes('Llama')) {
-    const aiEl = document.getElementById('term-stat-ai');
-    if (aiEl) {
-      const count = (parseInt(aiEl.getAttribute('data-count') || '0', 10) + 1);
-      aiEl.setAttribute('data-count', count);
-      aiEl.textContent = `🤖 AI Generations: ${count}`;
-    }
-  }
-  if (msg.includes('scanning') || msg.includes('Analyzing') || msg.includes('Indexed') || msg.includes('Scanned') || msg.includes('.js') || msg.includes('.py') || msg.includes('.ts')) {
-    const filesEl = document.getElementById('term-stat-files');
-    if (filesEl) {
-      const count = (parseInt(filesEl.getAttribute('data-count') || '0', 10) + 1);
-      filesEl.setAttribute('data-count', count);
-      filesEl.textContent = `📁 Scanned: ${count} files/actions`;
-    }
-  }
-
-  entry.style.borderLeftColor = border;
-  entry.style.color = color;
-  entry.innerHTML = `<span style="color:#64748b;margin-right:6px">[${time}]</span> <span style="margin-right:4px">${icon}</span> ${esc(msg)}`;
-  
+  entry.style.cssText = `border-left:2px solid ${color};color:${color};padding-left:8px;word-break:break-word`;
+  const time = new Date(timestamp).toLocaleTimeString([], { hour12: false });
+  entry.innerHTML = `<span style="color:#64748b">[${time}]</span> ${icon} ${esc(message)}`;
   term.appendChild(entry);
   term.scrollTop = term.scrollHeight;
 }
@@ -364,6 +328,9 @@ function updateStepUI(stepId, status, details = '', progressPercent = null) {
     iconHtml = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00c896" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
     if (statusEl) { statusEl.textContent = 'Completed'; statusEl.style.color = '#00c896'; }
     if (barEl) barEl.style.width = '100%';
+  } else if (status === 'skipped') {
+    iconHtml = `<div style="width:14px;height:14px;border:2px dashed var(--border);border-radius:50%"></div>`;
+    if (statusEl) { statusEl.textContent = 'Skipped'; statusEl.style.color = 'var(--text-muted)'; }
   } else if (status === 'error') {
     iconHtml = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
     if (statusEl) { statusEl.textContent = 'Failed'; statusEl.style.color = 'var(--danger)'; }
@@ -392,38 +359,6 @@ function updateStepUI(stepId, status, details = '', progressPercent = null) {
 }
 
 
-function showLiveFindings(findings, category) {
-  const previewContainer = document.getElementById('live-findings-preview');
-  const previewList = document.getElementById('live-findings-list');
-  if (!previewContainer || !previewList) return;
-  
-  previewContainer.style.display = 'block';
-  const catIcon = { bug: '🐛', security: '🔒', code_quality: '🧹', performance: '⚡' }[category] || '⚠';
-  
-  findings.forEach(f => {
-    const item = document.createElement('div');
-    item.style.fontSize = '11px';
-    item.style.padding = '6px 8px';
-    item.style.background = 'var(--bg-card)';
-    item.style.border = '1px solid var(--border)';
-    item.style.borderRadius = '4px';
-    item.style.display = 'flex';
-    item.style.alignItems = 'center';
-    item.style.justifyContent = 'space-between';
-    item.style.gap = '8px';
-    
-    item.innerHTML = `
-      <div style="display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        <span>${catIcon}</span>
-        <strong style="color:var(--text-primary)">${esc(f.title)}</strong>
-        <span style="color:var(--text-muted);font-size:9px">(${esc(f.file?.split('/').pop())})</span>
-      </div>
-      <span class="badge-severity badge-${Format.severityClass(f.severity)}" style="font-size:8px;padding:1px 6px">${esc(f.severity)}</span>
-    `;
-    previewList.appendChild(item);
-  });
-}
-
 function renderFindingCard(finding) {
   window._findingsMap = window._findingsMap || {};
   window._findingsMap[finding.id] = finding;
@@ -434,7 +369,7 @@ function renderFindingCard(finding) {
   const confClass = confidence >= 80 ? '' : confidence >= 60 ? 'mid' : 'low';
 
   const categoryIcon = {
-    bug: '🐛', security: '🔒', performance: '⚡', code_quality: '🧹'
+    bug: '🐛', security: '🔒', code_quality: '🧹', contribution: '✨'
   }[finding.category] || '⚠';
 
   return `
@@ -450,7 +385,7 @@ function renderFindingCard(finding) {
     <div class="finding-meta-item">
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/></svg>
       <span class="finding-meta-label">File:</span>
-      <span class="finding-meta-value" style="font-family:var(--font-mono);font-size:10px">${esc(finding.file || 'Unknown')}</span>
+      <span class="finding-meta-value" style="font-family:var(--font-mono);font-size:10px">${esc(finding.file || 'Unknown')}${finding.line ? `:${finding.line}` : ''}</span>
     </div>
     ${finding.function ? `<div class="finding-meta-item">
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
@@ -491,11 +426,12 @@ function renderFindingCard(finding) {
   </div>` : ''}
 
   <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:12px">
-    <span style="font-size:10px; color:var(--text-muted); font-style:italic">Verified against knowledge graph</span>
+    <span style="font-size:10px; color:var(--text-muted); font-style:italic">${finding.verification === 'reviewed' ? '✓ Quote found in the file, second review agreed' : '✓ Quote found in the file. Second review did not run'}${finding.carriedOver ? ' (from an earlier scan)' : ''}</span>
     <button onclick="showExplainWhyModal('${esc(finding.id)}')" class="btn-secondary" style="font-size:11px; padding:5px 12px; display:flex; align-items:center; gap:6px; background:rgba(147, 51, 234, 0.1); color:#c084fc; border:1px solid rgba(147, 51, 234, 0.3); border-radius:6px; cursor:pointer; font-weight:600; transition:all 0.2s">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      Explain Why (Evidence Chain)
+      Explain Why
     </button>
+    <button onclick="planFixForFinding('${esc(finding.id)}')" class="btn-primary" style="font-size:11px;padding:5px 12px">Plan a Fix →</button>
   </div>
 </div>`;
 }
@@ -513,119 +449,108 @@ function showFindingsCategory(category, btn) {
   });
 }
 
-async function runFindingsAnalysis() {
-  if (!AppState.currentRepo) { Toast.show('No repository loaded', 'warning'); return; }
+/** Put a saved report into the page state. Returns false if there is none. */
+async function loadSavedResults(owner, repo) {
+  const report = await ApiClient.getReport(owner, repo);
+  if (!report?.coverage) return false; // none yet, or saved by an older version
+  AppState.findings = {
+    ...report,
+    summary: {
+      totalFindings: report.findings.length,
+      topRisk: report.findings.find(f => f.severity === 'High' && f.type !== 'contribution')?.title || ''
+    }
+  };
+  AppState.codeOpportunities = report.findings.filter(f => f.type === 'contribution');
+  AppState.virtualFS = {};
+  for (const [path, content] of Object.entries(await ApiClient.getFiles(owner, repo))) {
+    AppState.virtualFS[path] = { path, content, type: path.endsWith('.json') ? 'json' : 'markdown' };
+  }
+  return true;
+}
 
+function drawJob(state) {
+  for (const [name, step] of Object.entries(state.steps || {})) updateStepUI(name, step.state, step.detail, step.percent);
+  const total = document.getElementById('term-progress');
+  if (total) total.textContent = `${state.progress || 0}%`;
+}
+
+function showProgressView() {
   const btn = document.getElementById('run-findings-btn');
   const loading = document.getElementById('findings-loading');
-
   if (btn) btn.style.display = 'none';
-  if (loading) loading.style.display = '';
-
-  AppState.findings = {
-    findings: [],
-    summary: { totalFindings: 0, critical: 0, high: 0, medium: 0, low: 0, topRisk: '' }
-  };
-  AppState.opportunitiesAI = null;
-
-  try {
-    const { owner, repo } = AppState.currentRepo;
-    const url = AppState.repoData?.html_url || `https://github.com/${owner}/${repo}`;
-
-    Toast.show(`Starting backend 11-stage workflow for ${owner}/${repo}...`, 'info');
-    const job = await ApiClient.startAnalysis(owner, repo, url);
-
-    updateStepUI('indexer', 'active', 'Syncing & indexing codebase...', 15);
-    
-    // Subscribe to SSE stream
-    ApiClient.subscribeToJob(job.id, (logData) => {
-      const msg = logData.message || (logData.log && logData.log.message) || '';
-      const stage = logData.stage || (logData.log && logData.log.stage) || '';
-      const progress = logData.progress || 0;
-
-      if (msg) {
-        addTerminalLog(msg, stage);
-      }
-
-      if (stage.includes('Stage 1') || stage.includes('Stage 2') || msg.includes('Git') || msg.includes('clon') || msg.includes('Sync')) {
-        updateStepUI('indexer', 'active', msg, Math.min(Math.max(progress * 3, 20), 90));
-      } else if (stage.includes('Stage 3') || msg.includes('Prioritiz') || msg.includes('ranking')) {
-        updateStepUI('indexer', 'done', 'Repository Synchronized');
-        updateStepUI('dependencies', 'done', 'AST Parsed');
-        updateStepUI('prioritizer', 'active', msg, 60);
-      } else if (stage.includes('Stage 4') || msg.includes('Planning') || msg.includes('strategy')) {
-        updateStepUI('indexer', 'done', 'Repository Synchronized');
-        updateStepUI('dependencies', 'done', 'AST Parsed');
-        updateStepUI('prioritizer', 'done', 'Files Ranked');
-        updateStepUI('summaries', 'active', msg, 70);
-      } else if (stage.includes('Stage 5') || stage.includes('Stage 7') || msg.includes('Worker')) {
-        updateStepUI('indexer', 'done', 'Repository Synchronized');
-        updateStepUI('dependencies', 'done', 'AST Parsed');
-        updateStepUI('prioritizer', 'done', 'Files Ranked');
-        updateStepUI('summaries', 'done', 'Plan Formulated');
-        if (msg.includes('Bug Hunter') || stage.includes('Bug Hunter') || msg.includes('bug')) {
-          updateStepUI('bugs', 'active', msg, progress);
-        } else if (msg.includes('Security') || stage.includes('Security') || msg.includes('vulnerabilit')) {
-          updateStepUI('bugs', 'done', 'Scanned');
-          updateStepUI('security', 'active', msg, progress);
-        } else if (msg.includes('Quality') || stage.includes('Quality') || msg.includes('maintainabilit')) {
-          updateStepUI('bugs', 'done', 'Scanned');
-          updateStepUI('security', 'done', 'Audited');
-          updateStepUI('quality', 'active', msg, progress);
-        } else if (msg.includes('Contribution') || stage.includes('Contribution') || msg.includes('beginner')) {
-          updateStepUI('bugs', 'done', 'Scanned');
-          updateStepUI('security', 'done', 'Audited');
-          updateStepUI('quality', 'done', 'Reviewed');
-          updateStepUI('contributions', 'active', msg, progress);
-        } else {
-          updateStepUI('bugs', 'active', msg, progress);
-          updateStepUI('security', 'active', msg, progress);
-          updateStepUI('quality', 'active', msg, progress);
-          updateStepUI('contributions', 'active', msg, progress);
-        }
-      } else if (stage.includes('Stage 8') || stage.includes('Stage 9') || msg.includes('Verif') || msg.includes('Synth') || msg.includes('Report')) {
-        ['indexer', 'dependencies', 'prioritizer', 'summaries', 'bugs', 'security', 'quality', 'contributions'].forEach(s => updateStepUI(s, 'done', 'Completed'));
-        updateStepUI('report', 'active', msg, 85);
-      }
-
-      if (logData.status === 'completed' || logData.type === 'complete' || stage === 'Completed' || msg.includes('Analysis complete!')) {
-        ['indexer', 'dependencies', 'prioritizer', 'summaries', 'bugs', 'security', 'quality', 'contributions', 'report'].forEach(s => updateStepUI(s, 'done', 'Completed'));
-        addTerminalLog('🎉 All 11 stages completed! Loading verified findings into dashboard...', 'Completed');
-        // Fetch generated report
-        ApiClient.getReport(owner, repo).then(report => {
-          if (report && report.findings) {
-            const all = report.findings;
-            AppState.findings = {
-              findings: all,
-              summary: {
-                totalFindings: all.length,
-                critical: all.filter(f => f.severity === 'Critical').length,
-                high: all.filter(f => f.severity === 'High').length,
-                medium: all.filter(f => f.severity === 'Medium').length,
-                low: all.filter(f => ['Low', 'Info'].includes(f.severity)).length,
-                topRisk: all.find(f => ['Critical', 'High'].includes(f.severity))?.description || (all[0]?.description || 'No critical risks.')
-              }
-            };
-            AppState.opportunitiesAI = { opportunities: all.filter(f => f.type === 'contribution') };
-            showLiveFindings(all.slice(0, 5), 'bug');
-            Toast.show(`Analysis complete! Found ${all.length} verified findings.`, 'success');
-            setWorkflowStep(3);
-            renderPage('findings');
-          }
-        }).catch(e => {
-          Toast.show(`Error fetching final report: ${e.message}`, 'error');
-        });
-      } else if (logData.status === 'failed') {
-        Toast.show(`Analysis job failed: ${logData.error || msg}`, 'error');
-      }
-    });
-
-  } catch (err) {
-    Toast.show(err.message, 'error');
-    if (btn) btn.style.display = '';
-    if (loading) loading.style.display = 'none';
+  if (loading) {
+    loading.style.display = '';
+    loading.parentElement.style.maxWidth = '1100px';
   }
 }
+
+// Coming back to this page during a run redraws the progress so far
+EventBus.on('page:rendered', (page) => {
+  const running = AppState.runningJob;
+  if (page !== 'findings' || !running) return;
+  showProgressView();
+  clearTerminalLogs();
+  running.logs.forEach(addTerminalLog);
+  drawJob(running.state);
+});
+
+async function runFindingsAnalysis() {
+  if (!AppState.currentRepo) { Toast.show('No repository loaded', 'warning'); return; }
+  if (!Keys.hasAny()) { showSettingsModal(); return; }
+  if (AppState.runningJob) return;
+
+  const { owner, repo } = AppState.currentRepo;
+  try {
+    const job = await ApiClient.startAnalysis(owner, repo);
+    AppState.runningJob = { id: job.id, logs: [], state: job };
+    renderPage('findings');
+
+    window._jobUnsub = ApiClient.subscribeToJob(job.id, (state) => {
+      const running = AppState.runningJob;
+      if (!running) return;
+      running.state = state;
+      if (state.replay) { // first message, or a reconnect: start the log again
+        running.logs = state.logs || [];
+        clearTerminalLogs();
+        running.logs.forEach(addTerminalLog);
+      } else if (state.log) {
+        running.logs.push(state.log);
+        addTerminalLog(state.log);
+      }
+      drawJob(state);
+    }, async (state) => {
+      AppState.runningJob = null;
+      window._jobUnsub = null;
+      if (state.status === 'completed') {
+        await loadSavedResults(owner, repo).catch(e => Toast.show(e.message, 'error'));
+        Toast.show(`Analysis finished: ${AppState.findings?.findings.length || 0} findings.`, 'success');
+      } else {
+        Toast.show(state.error || 'The analysis stopped.', state.status === 'cancelled' ? 'warning' : 'error', 9000);
+      }
+      if (location.hash === '#findings' || document.getElementById('findings-loading')) renderPage('findings');
+    });
+  } catch (err) {
+    AppState.runningJob = null;
+    Toast.show(err.message, 'error', 7000);
+  }
+}
+
+async function cancelRunningJob() {
+  if (AppState.runningJob) await ApiClient.cancelJob(AppState.runningJob.id).catch(e => Toast.show(e.message, 'error'));
+}
+
+function planFixForFinding(id) {
+  const f = (AppState.findings?.findings || []).find(x => x.id === id);
+  if (!f) return;
+  AppState.selectedIssue = { title: f.title, body: f.description, file: f.file, line: f.line, labels: [] };
+  AppState.issuePlan = null;
+  AppState.prDraft = null;
+  goTo('fixer');
+}
+
+window.loadSavedResults = loadSavedResults;
+window.cancelRunningJob = cancelRunningJob;
+window.planFixForFinding = planFixForFinding;
 
 function showExplainWhyModal(findingId) {
   const finding = (window._findingsMap && window._findingsMap[findingId]) || {};
@@ -639,17 +564,25 @@ function showExplainWhyModal(findingId) {
     document.body.appendChild(modal);
   }
 
+  const defaultTitles = ['Root Cause & Trigger', 'Execution & Propagation', 'State Mutation / Data Flow', 'Vulnerability / Failure Impact', 'Further Escalation'];
   const steps = finding.evidenceChain && finding.evidenceChain.length > 0
-    ? finding.evidenceChain.map((s, idx) => `
+    ? finding.evidenceChain.map((s, idx) => {
+        const stepNum = (typeof s === 'object' && s && s.step) ? s.step : (idx + 1);
+        const actionTitle = typeof s === 'string' ? (defaultTitles[idx] || `Propagation Step ${idx + 1}`) : (s.action || s.title || `Step ${idx + 1}: Evidence`);
+        const stepText = typeof s === 'string' ? s : (s.details || s.evidence || s.description || s.statement || JSON.stringify(s));
+        return `
       <div style="display:flex; gap:14px; position:relative; padding-bottom:20px;">
         ${idx < finding.evidenceChain.length - 1 ? `<div style="position:absolute; left:15px; top:32px; bottom:0; width:2px; background:linear-gradient(to bottom, #9333ea, #6366f1);"></div>` : ''}
-        <div style="width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg, #9333ea, #6366f1); color:white; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 10px rgba(147,51,234,0.4);">${s.step || idx + 1}</div>
-        <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; flex-grow:1;">
-          <div style="font-weight:700; color:var(--text-primary); font-size:13px; margin-bottom:4px;">${esc(s.action || 'Evidence Step')}</div>
-          <div style="font-size:12px; color:var(--text-secondary); font-family:var(--font-mono);">${esc(s.details || s.evidence || '')}</div>
+        <div style="width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg, #9333ea, #6366f1); color:white; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 10px rgba(147,51,234,0.4);">${stepNum}</div>
+        <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; flex-grow:1; box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+          <div style="font-weight:700; color:#f3f4f6; font-size:13px; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+            <span style="color:#c084fc; font-size:10px;">▶</span> ${esc(actionTitle)}
+          </div>
+          <div style="font-size:12.5px; color:#cbd5e1; font-family:var(--font-mono); background:rgba(0,0,0,0.3); padding:10px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.06); line-height:1.6; word-break:break-word;">${esc(stepText)}</div>
         </div>
       </div>
-    `).join('')
+    `;
+      }).join('')
     : `
       <div style="display:flex; gap:14px; position:relative; padding-bottom:20px;">
         <div style="width:32px; height:32px; border-radius:50%; background:#9333ea; color:white; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">1</div>

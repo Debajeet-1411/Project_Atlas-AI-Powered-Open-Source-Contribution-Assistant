@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Dashboard Page
+   Project-Atlas — Dashboard Page
    ============================================================ */
 
 function renderDashboard() {
@@ -47,10 +47,9 @@ function renderDashboard() {
   <!-- Stats -->
   <div class="stats-grid mb-20">
     <div class="stat-card">
-      <span class="stat-label">Repos Analyzed</span>
+      <span class="stat-label">Repos Opened</span>
       <span class="stat-value">${recent.length}</span>
-      <div class="stat-sub">This session</div>
-      <div class="stat-chart"><canvas id="spark-repos" width="120" height="30" class="sparkline-canvas"></canvas></div>
+      <div class="stat-sub">In this browser</div>
     </div>
     <div class="stat-card">
       <span class="stat-label">Open Issues Found</span>
@@ -58,13 +57,11 @@ function renderDashboard() {
       <div class="stat-sub">
         ${goodFirstCount > 0 ? `<span class="badge badge-low">${goodFirstCount} Good First Issue</span>` : 'In current repo'}
       </div>
-      <div class="stat-chart"><canvas id="spark-issues" width="120" height="30" class="sparkline-canvas"></canvas></div>
     </div>
     <div class="stat-card">
       <span class="stat-label">AI Findings</span>
       <span class="stat-value">${totalFindings}</span>
       <div class="stat-sub">Potential issues detected</div>
-      <div class="stat-chart"><canvas id="spark-findings" width="120" height="30" class="sparkline-canvas"></canvas></div>
     </div>
   </div>
 
@@ -114,7 +111,7 @@ function renderDashboard() {
                 <svg class="repo-row-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/></svg>
                 <div>
                   <div class="repo-row-name">${esc(r.owner)}/${esc(r.repo)}</div>
-                  <div class="repo-row-time">Analyzed ${Format.date(r.timestamp)}</div>
+                  <div class="repo-row-time">Opened ${Format.date(r.timestamp)}</div>
                 </div>
               </div>
               <div style="display:flex;gap:6px;align-items:center">
@@ -171,7 +168,7 @@ function generateActivityStream(recent) {
     </div>`;
   }
   const items = recent.slice(0, 5).map(r => ({
-    text: `Repository <strong>${r.owner}/${r.repo}</strong> analyzed`,
+    text: `Repository <strong>${esc(r.owner)}/${esc(r.repo)}</strong> opened`,
     time: Format.date(r.timestamp),
     type: 'success'
   }));

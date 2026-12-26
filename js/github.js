@@ -1,9 +1,14 @@
 /* ============================================================
-   OSS-Guru — GitHub REST API Integration
+   Project-Atlas — GitHub REST API Integration
    ============================================================ */
 
 const GitHub = (() => {
   const BASE = 'https://api.github.com';
+
+  function decodeBase64(b64) {
+    const bytes = Uint8Array.from(atob(b64.replace(/\n/g, '')), c => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
 
   function headers() {
     const h = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
@@ -48,7 +53,7 @@ const GitHub = (() => {
   async function getReadme(owner, repo) {
     try {
       const data = await apiFetch(`/repos/${owner}/${repo}/readme`);
-      const text = atob(data.content.replace(/\n/g, ''));
+      const text = decodeBase64(data.content);
       return text.slice(0, 8000); // cap at 8KB
     } catch { return ''; }
   }
@@ -134,7 +139,7 @@ const GitHub = (() => {
       const ref = branch ? `?ref=${branch}` : '';
       const data = await apiFetch(`/repos/${owner}/${repo}/contents/${path}${ref}`);
       if (data.encoding === 'base64') {
-        return atob(data.content.replace(/\n/g, ''));
+        return decodeBase64(data.content);
       }
       return data.content || '';
     } catch { return ''; }
@@ -143,47 +148,6 @@ const GitHub = (() => {
   async function getCommitActivity(owner, repo) {
     try { return await apiFetch(`/repos/${owner}/${repo}/stats/commit_activity`); }
     catch { return []; }
-  }
-
-  // Fetch key source files for AI analysis
-  async function fetchKeyFiles(owner, repo, tree, maxFiles = 12, maxSize = 6000) {
-    const priority = [
-      /^(src|lib|app|core|server|main|index)\.(js|ts|py|go|java|rb|php|rs)$/i,
-      /\.(js|ts|py|go|java|rb|php|rs)$/i,
-      /package\.json|requirements\.txt|Cargo\.toml|go\.mod|pom\.xml|build\.gradle/i,
-      /Makefile|Dockerfile|docker-compose/i,
-    ];
-
-    const blobs = tree.filter(t => t.type === 'blob' && t.size < 60000);
-    const scored = blobs.map(f => {
-      let score = 0;
-      const name = f.path.split('/').pop();
-      for (let i = 0; i < priority.length; i++) {
-        if (priority[i].test(name)) { score = priority.length - i; break; }
-      }
-      // Penalize deep nesting and test files
-      const depth = (f.path.match(/\//g) || []).length;
-      if (f.path.includes('test') || f.path.includes('spec') || f.path.includes('__pycache__')) score -= 2;
-      if (f.path.includes('node_modules') || f.path.includes('.git')) score -= 10;
-      score -= depth * 0.1;
-      return { ...f, score };
-    }).sort((a, b) => b.score - a.score).slice(0, maxFiles * 2);
-
-    const results = [];
-    let totalSize = 0;
-    for (const f of scored) {
-      if (results.length >= maxFiles) break;
-      if (totalSize > 40000) break;
-      try {
-        const content = await getFileContent(owner, repo, f.path);
-        if (content && content.length > 50) {
-          const trimmed = content.slice(0, maxSize);
-          results.push({ path: f.path, content: trimmed, size: f.size });
-          totalSize += trimmed.length;
-        }
-      } catch {}
-    }
-    return results;
   }
 
   // Build structured repository representation
@@ -232,5 +196,5 @@ const GitHub = (() => {
     return { repoData, readme, tree, issues, languages, contributors };
   }
 
-  return { getRepo, getReadme, getTree, getIssues, getLanguages, getContributors, getReleases, getFileContent, getCommitActivity, fetchKeyFiles, buildRepoContext };
+  return { getRepo, getReadme, getTree, getIssues, getLanguages, getContributors, getReleases, getFileContent, getCommitActivity, buildRepoContext };
 })();

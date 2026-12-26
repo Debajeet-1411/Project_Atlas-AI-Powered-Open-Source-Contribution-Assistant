@@ -1,9 +1,9 @@
 /* ============================================================
-   OSS-Guru Backend — Background Issue Streamer & Pagination
+   Project-Atlas — Background Issue Streamer & Pagination
    ============================================================ */
 
 const EventEmitter = require('events');
-require('dotenv').config();
+const { getKey } = require('../config/models');
 
 const issueEvents = new EventEmitter();
 issueEvents.setMaxListeners(100);
@@ -14,9 +14,9 @@ function getGitHubHeaders() {
   const h = {
     'Accept': 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'OSS-Guru-Backend'
+    'User-Agent': 'Project-Atlas'
   };
-  const token = process.env.GITHUB_TOKEN;
+  const token = getKey('github');
   if (token) h['Authorization'] = `Bearer ${token}`;
   return h;
 }
@@ -37,7 +37,7 @@ async function startIssueStream(owner, repo) {
   let cached = issueCache.get(repoKey);
 
   // If we already have loaded issues or are actively streaming/done, return immediately
-  if (cached && (cached.issues.length > 0 || cached.done || cached.active)) {
+  if (cached && !cached.error && Date.now() - cached.startedAt < 15 * 60 * 1000) {
     return cached;
   }
 
@@ -54,9 +54,11 @@ async function startIssueStream(owner, repo) {
     issues: [],
     done: false,
     active: true,
-    error: null
+    error: null,
+    startedAt: Date.now()
   };
   issueCache.set(repoKey, cached);
+  if (issueCache.size > 50) issueCache.delete(issueCache.keys().next().value);
 
   const startTime = Date.now();
   const maxDurationMs = 18000; // 18 seconds (under 20 seconds limit)
@@ -104,7 +106,7 @@ async function startIssueStream(owner, repo) {
         break;
       }
 
-      await new Promise(r => setTimeout(r, process.env.GITHUB_TOKEN ? 200 : 800));
+      await new Promise(r => setTimeout(r, getKey('github') ? 200 : 800));
     } catch (err) {
       console.error(`[IssueStreamer] Error on page ${page} for ${owner}/${repo}:`, err.message);
       cached.error = err.message;
@@ -161,7 +163,7 @@ async function startIssueStream(owner, repo) {
           hasMore = false;
         } else {
           page++;
-          await new Promise(r => setTimeout(r, process.env.GITHUB_TOKEN ? 250 : 1000));
+          await new Promise(r => setTimeout(r, getKey('github') ? 250 : 1000));
         }
       } catch (err) {
         console.error(`[IssueStreamer] Background stream error on page ${page}:`, err.message);

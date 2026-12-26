@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Repository Ingestion
+   Project-Atlas — Repository Ingestion
    Uses GitHub tree + Gitingest (via CORS proxy) for structured context
    ============================================================ */
 

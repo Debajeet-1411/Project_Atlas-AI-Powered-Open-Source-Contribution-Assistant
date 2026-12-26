@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Canvas Charts (sparklines, activity charts)
+   Project-Atlas — Canvas Charts (sparklines, activity charts)
    ============================================================ */
 
 const Charts = (() => {

@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — Agent Virtual Files Browser Page
+   Project-Atlas — Agent Files Browser Page
    ============================================================ */
 
 let _selectedVirtualFilePath = null;
@@ -37,7 +37,7 @@ function renderAgentFiles() {
   return `
 <div class="page-header">
   <div>
-    <h1 class="page-title">Agent Virtual Files</h1>
+    <h1 class="page-title">Agent Files</h1>
     <p class="page-subtitle">Explore intermediate context summaries, audits, and structured metadata used in the analysis</p>
   </div>
 </div>

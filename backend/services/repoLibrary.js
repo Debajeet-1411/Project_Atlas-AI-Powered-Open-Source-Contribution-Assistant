@@ -1,10 +1,11 @@
 /* ============================================================
-   OSS-Guru Backend — Repository Library & Workspace Cache
+   Project-Atlas — Repository Library & Workspace Cache
    ============================================================ */
 
 const fs = require('fs');
 const path = require('path');
-const { WORKSPACE_DIR, REPOS_DIR, isRepoCloned } = require('./gitManager');
+const { WORKSPACE_DIR, isRepoCloned, removeClone } = require('./gitManager');
+const { removeResults } = require('./store');
 
 const CACHE_DIR = path.join(WORKSPACE_DIR, 'cache');
 const LIBRARY_FILE = path.join(CACHE_DIR, 'library.json');
@@ -80,15 +81,8 @@ function removeRepo(owner, repo) {
   repos = repos.filter(r => !(r.owner.toLowerCase() === owner.toLowerCase() && r.repo.toLowerCase() === repo.toLowerCase()));
   saveLibrary(repos);
 
-  // Remove local folder from disk
-  const repoPath = path.join(REPOS_DIR, owner, repo);
-  if (fs.existsSync(repoPath)) {
-    try {
-      fs.rmSync(repoPath, { recursive: true, force: true });
-    } catch (err) {
-      console.warn(`[RepoLibrary] Failed to delete disk workspace for ${owner}/${repo}:`, err.message);
-    }
-  }
+  removeClone(owner, repo);
+  removeResults(owner, repo);
   return true;
 }
 

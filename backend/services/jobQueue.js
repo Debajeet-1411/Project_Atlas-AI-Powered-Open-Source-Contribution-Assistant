@@ -1,135 +1,92 @@
 /* ============================================================
-   OSS-Guru Backend — Persistent Job Queue & Event Emitter
+   Project-Atlas — Job tracking
+
+   Jobs are saved to disk. Every change is sent to subscribers as one event
+   type, so the browser always sees the final state, including failures.
    ============================================================ */
 
 const fs = require('fs');
 const path = require('path');
-const { WORKSPACE_DIR } = require('./gitManager');
+const crypto = require('crypto');
 const EventEmitter = require('events');
+const { WORKSPACE_DIR } = require('./gitManager');
 
 const JOBS_DIR = path.join(WORKSPACE_DIR, 'jobs');
-const jobEvents = new EventEmitter();
-jobEvents.setMaxListeners(100);
+const events = new EventEmitter();
+events.setMaxListeners(0);
 
-function ensureJobsDir() {
-  if (!fs.existsSync(JOBS_DIR)) {
-    fs.mkdirSync(JOBS_DIR, { recursive: true });
-  }
+const jobs = new Map();
+const FINAL = new Set(['completed', 'failed', 'cancelled']);
+const isFinal = job => FINAL.has(job.status);
+
+function save(job) {
+  fs.writeFileSync(path.join(JOBS_DIR, `${job.id}.json`), JSON.stringify(job, null, 2));
 }
 
-function getJobPath(jobId) {
-  return path.join(JOBS_DIR, `${jobId}.json`);
-}
-
-function createJob(owner, repo, type = 'analysis') {
-  ensureJobsDir();
-  const timestamp = Date.now();
-  const jobId = `job_${timestamp}_${owner}_${repo}`.replace(/[^a-zA-Z0-9_]/g, '_');
-
-  const job = {
-    id: jobId,
-    type,
-    repo: `${owner}/${repo}`,
-    owner,
-    repoName: repo,
-    status: 'running', // running, paused, completed, failed, cancelled
-    stage: 'Stage 1: Repository Initialization',
-    progress: 0,
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    error: null,
-    logs: []
-  };
-
-  fs.writeFileSync(getJobPath(jobId), JSON.stringify(job, null, 2), 'utf8');
-  jobEvents.emit('created', job);
-  return job;
-}
-
-function getJob(jobId) {
-  const filePath = getJobPath(jobId);
-  if (!fs.existsSync(filePath)) return null;
+// Load earlier jobs. Anything still "running" was cut off by a restart.
+for (const file of fs.readdirSync(JOBS_DIR).filter(f => f.endsWith('.json'))) {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return null;
-  }
+    const job = JSON.parse(fs.readFileSync(path.join(JOBS_DIR, file), 'utf8'));
+    job.steps = job.steps || {};
+    if (!isFinal(job)) {
+      Object.assign(job, { status: 'failed', error: 'The server stopped during this job.', finishedAt: new Date().toISOString() });
+      save(job);
+    }
+    jobs.set(job.id, job);
+  } catch { /* unreadable file: skip it */ }
 }
 
-function listJobs() {
-  ensureJobsDir();
-  const files = fs.readdirSync(JOBS_DIR).filter(f => f.endsWith('.json'));
-  const jobs = [];
-  for (const file of files) {
-    try {
-      const data = JSON.parse(fs.readFileSync(path.join(JOBS_DIR, file), 'utf8'));
-      jobs.push(data);
-    } catch {}
-  }
-  return jobs.sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
-}
-
-function updateJob(jobId, updates = {}) {
-  const job = getJob(jobId);
-  if (!job) return null;
-
-  const updated = { ...job, ...updates };
-  if (updates.status && ['completed', 'failed', 'cancelled'].includes(updates.status)) {
-    updated.finishedAt = new Date().toISOString();
-  }
-
-  fs.writeFileSync(getJobPath(jobId), JSON.stringify(updated, null, 2), 'utf8');
-  jobEvents.emit(`update:${jobId}`, updated);
-  jobEvents.emit('update', updated);
-  return updated;
-}
-
-function addJobLog(jobId, message, stage = null) {
-  const job = getJob(jobId);
-  if (!job) return null;
-
-  const logEntry = {
-    timestamp: new Date().toISOString(),
-    stage: stage || job.stage,
-    message
+function createJob(owner, repo) {
+  const job = {
+    id: `job_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+    owner, repo, status: 'running', progress: 0, error: null,
+    startedAt: new Date().toISOString(), finishedAt: null, steps: {}, logs: []
   };
-
-  job.logs.push(logEntry);
-  if (job.logs.length > 500) {
-    job.logs = job.logs.slice(-500); // Keep last 500 logs
-  }
-  if (stage) {
-    job.stage = stage;
-  }
-
-  fs.writeFileSync(getJobPath(jobId), JSON.stringify(job, null, 2), 'utf8');
-  jobEvents.emit(`log:${jobId}`, { jobId, log: logEntry, progress: job.progress, stage: job.stage, status: job.status });
+  jobs.set(job.id, job);
+  save(job);
   return job;
 }
 
-function subscribeToJob(jobId, callback) {
-  const eventName = `log:${jobId}`;
-  jobEvents.on(eventName, callback);
-  return () => jobEvents.off(eventName, callback);
+const getJob = id => jobs.get(id) || null;
+const listJobs = () => [...jobs.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+const runningJobs = () => listJobs().filter(j => !isFinal(j));
+
+function publish(job, log = null) {
+  save(job);
+  const { id, status, progress, steps, error } = job;
+  events.emit(id, { id, status, progress, steps, error, log });
 }
 
-function subscribeToAllJobs(callback) {
-  jobEvents.on('update', callback);
-  return () => jobEvents.off('update', callback);
+function updateJob(id, changes) {
+  const job = getJob(id);
+  if (!job || isFinal(job)) return job; // a finished or cancelled job never changes again
+  Object.assign(job, changes);
+  if (isFinal(job)) job.finishedAt = new Date().toISOString();
+  publish(job);
+  return job;
 }
 
-function cancelJob(jobId) {
-  return updateJob(jobId, { status: 'cancelled', error: 'Cancelled by user.' });
+function setStep(id, step, state, detail = '', percent = null) {
+  const job = getJob(id);
+  if (!job || isFinal(job)) return;
+  job.steps[step] = { state, detail, percent };
+  publish(job);
 }
 
-module.exports = {
-  createJob,
-  getJob,
-  listJobs,
-  updateJob,
-  addJobLog,
-  subscribeToJob,
-  subscribeToAllJobs,
-  cancelJob,
-  jobEvents
-};
+function addLog(id, message, kind = 'info') {
+  const job = getJob(id);
+  if (!job || isFinal(job)) return;
+  const log = { timestamp: new Date().toISOString(), kind, message };
+  job.logs.push(log);
+  if (job.logs.length > 500) job.logs.shift();
+  publish(job, log);
+}
+
+const cancelJob = id => updateJob(id, { status: 'cancelled', error: 'Cancelled by user.' });
+
+function subscribe(id, callback) {
+  events.on(id, callback);
+  return () => events.off(id, callback);
+}
+
+module.exports = { createJob, getJob, listJobs, runningJobs, updateJob, setStep, addLog, cancelJob, subscribe, isFinal };

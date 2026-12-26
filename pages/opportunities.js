@@ -1,25 +1,15 @@
 /* ============================================================
-   OSS-Guru — Contribution Opportunities Page
+   Project-Atlas — Contribution Opportunities Page
    ============================================================ */
 
 function getOpportunitiesList(owner, repo, repoCtx) {
   let opportunities = Ingestion.rankContributionOpportunities(AppState.repoIssues || [], repoCtx.stats);
-  if (AppState.opportunitiesAI && AppState.opportunitiesAI.ranked) {
-    opportunities = opportunities.map((opp, idx) => {
-      const ai = AppState.opportunitiesAI.ranked.find(r => r.index === idx);
-      if (ai) {
-        return {
-          ...opp,
-          score: ai.aiScore !== undefined ? ai.aiScore : opp.score,
-          aiInsight: ai.aiInsight,
-          learningValue: ai.learningValue,
-          communityImpact: ai.communityImpact
-        };
-      }
-      return opp;
-    });
-    opportunities.sort((a, b) => b.score - a.score);
-  }
+  // Starter tasks the Contribution Finder spotted in the code itself
+  const fromCode = (AppState.codeOpportunities || []).map(f => ({
+    type: 'Found in Code', title: f.title, difficulty: 'Easy', impact: 'Low', estimatedTime: '1-3 hours',
+    score: 60, labels: [], findingId: f.id, aiInsight: `${f.description} (${f.file}:${f.line})`
+  }));
+  opportunities = [...opportunities, ...fromCode].sort((a, b) => b.score - a.score);
   return opportunities;
 }
 
@@ -149,8 +139,8 @@ function renderOpportunityCard(opp, rank) {
       <button class="btn-primary" style="font-size:11px;padding:5px 12px" onclick="selectAndFixIssue(${opp.number})">
         Fix with AI →
       </button>` : `
-      <button class="btn-secondary" style="font-size:11px;padding:5px 12px" onclick="renderPage('findings')">
-        Explore
+      <button class="btn-secondary" style="font-size:11px;padding:5px 12px" onclick="${opp.findingId ? `planFixForFinding('${esc(opp.findingId)}')` : "goTo('findings')"}">
+        ${opp.findingId ? 'Plan a Fix →' : 'Explore'}
       </button>`}
   </div>
 </div>`;
@@ -183,12 +173,12 @@ function filterOpportunities() {
 }
 
 function selectIssueByNumber(number) {
-  AppState.selectedIssue = (AppState.repoIssues || []).find(i => i.number === number);
+  setSelectedIssue((AppState.repoIssues || []).find(i => i.number === number));
   renderPage('issues');
 }
 
 function selectAndFixIssue(number) {
-  AppState.selectedIssue = (AppState.repoIssues || []).find(i => i.number === number);
+  setSelectedIssue((AppState.repoIssues || []).find(i => i.number === number));
   renderPage('fixer');
 }
 

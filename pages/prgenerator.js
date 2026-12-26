@@ -1,5 +1,5 @@
 /* ============================================================
-   OSS-Guru — PR Generator Page
+   Project-Atlas — PR Generator Page
    ============================================================ */
 
 function renderPRGenerator() {
@@ -30,7 +30,7 @@ function renderPRGenerator() {
 <div class="page-header">
   <div>
     <h1 class="page-title">PR Generator</h1>
-    <p class="page-subtitle">Issue #${issue.number}: ${esc(Format.truncate(issue.title, 60))}</p>
+    <p class="page-subtitle">${issue.number ? `Issue #${issue.number}: ` : 'Finding: '}${esc(Format.truncate(issue.title, 60))}</p>
   </div>
   <div class="page-actions">
     <button class="btn-secondary" onclick="renderPage('fixer')">← Back to Plan</button>
@@ -41,7 +41,7 @@ function renderPRGenerator() {
   <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between">
     <div style="display:flex;align-items:center;gap:10px">
       <svg style="color:var(--primary)" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 012 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
-      <span style="font-size:13px;font-weight:600;color:var(--text-primary)">Drafting PR for: <strong>Issue #${issue.number}</strong></span>
+      <span style="font-size:13px;font-weight:600;color:var(--text-primary)">Drafting PR for: <strong>${issue.number ? `Issue #${issue.number}` : esc(issue.title)}</strong></span>
     </div>
     <span style="font-size:11px;color:var(--text-muted)">Steps: Plan generated ✓</span>
   </div>
@@ -81,7 +81,9 @@ function renderPRDraftEmpty(issue) {
 function renderPRDraftView(draft, owner, repo) {
   const defaultBranch = AppState.repoData?.default_branch || 'main';
   const branchName = draft.branchName || `fix/issue-${AppState.selectedIssue?.number}`;
-  const compareUrl = `https://github.com/${owner}/${repo}/compare/${defaultBranch}...${branchName}?expand=1&title=${encodeURIComponent(draft.title)}&body=${encodeURIComponent(draft.body)}`;
+  // The branch lives on the contributor's fork, so GitHub needs their username
+  const user = Store.get('github_user', '');
+  const compareUrl = `https://github.com/${owner}/${repo}/compare/${defaultBranch}...${user ? `${user}:` : ''}${branchName}?expand=1&title=${encodeURIComponent(draft.title)}&body=${encodeURIComponent(draft.body)}`;
 
   return `
 <div class="grid-2" style="gap:20px;grid-template-columns:1.2fr 0.8fr">
@@ -143,7 +145,8 @@ function renderPRDraftView(draft, owner, repo) {
       <div class="card-body">
         <h3 style="font-size:13px;font-weight:600;color:var(--text-primary);margin-bottom:6px">Ready to Submit?</h3>
         <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">Create your branch, apply your changes, push them to your fork, and then use the button below to pre-populate the GitHub PR form.</p>
-        <a href="${compareUrl}" target="_blank" class="btn-primary" style="width:100%;justify-content:center;box-shadow:0 4px 12px rgba(0,200,150,.15)">
+        <input type="text" class="pr-title-input" style="width:100%;margin-bottom:10px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 10px" placeholder="Your GitHub username (owner of the fork)" value="${esc(user)}" onchange="Store.set('github_user', this.value.trim().replace(/[^A-Za-z0-9-]/g, '')); renderPage('prgenerator')" />
+        <a href="${esc(compareUrl)}" target="_blank" class="btn-primary" style="width:100%;justify-content:center;box-shadow:0 4px 12px rgba(0,200,150,.15)">
           Open PR on GitHub ↗
         </a>
       </div>
@@ -165,13 +168,9 @@ async function generatePRDraft() {
     const issue = AppState.selectedIssue;
     const plan = AppState.issuePlan;
 
-    Toast.show('Drafting pull request via backend...', 'info');
+    Toast.show('Drafting the pull request...', 'info');
     const draft = await ApiClient.generatePR(owner, repo, plan, issue);
-    AppState.prDraft = {
-      title: draft.prTitle || draft.title || `fix: address issue #${issue.number}`,
-      body: draft.prDescription || draft.body || draft.markdown || 'See fix plan details.',
-      branchName: `fix/issue-${issue.number || '1'}`
-    };
+    AppState.prDraft = draft;
 
     Toast.show('PR Draft generated!', 'success');
     renderPage('prgenerator');
